@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spot the Fake</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 320px;
+            margin: 0;
+            padding: 18px;
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .logo {
+            font-size: 28px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 19px;
+        }
+
+        .subtitle {
+            margin: 4px 0 0;
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        .card {
+            padding: 14px;
+            margin-bottom: 12px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+        }
+
+        .label {
+            color: #94a3b8;
+            font-size: 12px;
+            margin-bottom: 7px;
+        }
+
+        .status {
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .active {
+            color: #4ade80;
+        }
+
+        .risk {
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .risk-low {
+            color: #4ade80;
+        }
+
+        .risk-medium {
+            color: #facc15;
+        }
+
+        .risk-high {
+            color: #f87171;
+        }
+
+        .url {
+            font-size: 12px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+            color: #e2e8f0;
+        }
+
+        .message {
+            color: #cbd5e1;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .footer {
+            margin-top: 14px;
+            text-align: center;
+            color: #64748b;
+            font-size: 11px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <div class="logo">🛡️</div>
+        <div>
+            <h1>Spot the Fake</h1>
+            <p class="subtitle">Phishing protection</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="label">Protection Status</div>
+        <div class="status active">● Protection is active</div>
+    </div>
+
+    <div class="card">
+        <div class="label">Current Website</div>
+        <div class="url" id="currentUrl">Checking current tab...</div>
+    </div>
+
+    <div class="card">
+        <div class="label">Detection Result</div>
+        <div class="risk" id="riskLevel">Not scanned yet</div>
+        <p class="message" id="riskMessage">
+            Open a website to view its detection result.
+        </p>
+    </div>
+
+    <div class="footer">
+        Spot the Fake · URL and page-signal analysis
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

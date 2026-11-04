@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Spot the Fake",
+  "version": "2.1.0",
+  "description": "Phishing protection using URL and page signals.",
+  "permissions": [
+    "webNavigation",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+  "default_title": "Spot the Fake",
+  "default_popup": "popup.html"
+},
+  "options_page": "blocked/blocked.html"
+}

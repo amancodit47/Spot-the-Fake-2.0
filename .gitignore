@@ -23,3 +23,31 @@ dist-ssr
 *.sln
 *.sw?
 .env
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Python environment variables
+.env.*
+!.env.example
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Model training temporary files
+*.pkl
+*.joblib
+
+# OS files
+Thumbs.db

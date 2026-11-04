@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Spot the Fake - Site Blocked</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 30px 15px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .warning {
+            font-size: 70px;
+            line-height: 1;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            color: #ef4444;
+            margin-bottom: 15px;
+            font-size: 30px;
+        }
+
+        .message {
+            color: #cbd5e1;
+            font-size: 17px;
+            margin-bottom: 20px;
+        }
+
+        .url {
+            background: #1e293b;
+            padding: 18px;
+            border-radius: 10px;
+            word-break: break-all;
+            margin: 25px 0;
+            color: #f8fafc;
+            border: 1px solid #334155;
+            font-size: 14px;
+        }
+
+        .score {
+            background: #3f1d1d;
+            border: 1px solid #ef4444;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffffff;
+        }
+
+        /* -------------------------------
+           REASONS SECTION
+        -------------------------------- */
+
+        .reasons-section {
+            width: 100%;
+            margin: 25px auto;
+            text-align: left;
+        }
+
+        .reasons-section h2 {
+            color: white;
+            font-size: 22px;
+            margin-bottom: 15px;
+        }
+
+        #reasons {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        #reasons li {
+            background: #1f2a40;
+            border: 1px solid #33415c;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            color: #e8edf7;
+            line-height: 1.5;
+        }
+
+        #reasons li::before {
+            content: "✓";
+            margin-right: 10px;
+            font-weight: bold;
+            color: #22c55e;
+        }
+
+        /* -------------------------------
+           DOMAIN INTELLIGENCE
+        -------------------------------- */
+
+        .domain-section {
+            width: 100%;
+            margin-top: 24px;
+            padding: 20px;
+            border-radius: 12px;
+            background: #18243a;
+            border: 1px solid #334155;
+            color: #ffffff;
+            text-align: left;
+        }
+
+        .domain-section h2 {
+            margin-top: 0;
+            margin-bottom: 18px;
+            color: #ffffff;
+            font-size: 22px;
+            text-align: center;
+        }
+
+        .domain-info {
+            display: grid;
+            gap: 0;
+        }
+
+        .domain-info > div {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            padding: 13px 0;
+            border-bottom: 1px solid #334155;
+        }
+
+        .domain-info > div:last-child {
+            border-bottom: none;
+        }
+
+        .label {
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+
+        #domain,
+        #domainAge,
+        #domainRisk {
+            color: #ffffff;
+            font-weight: 500;
+            text-align: right;
+            word-break: break-word;
+        }
+
+        /* -------------------------------
+           BOTTOM MESSAGE
+        -------------------------------- */
+
+        .reason {
+            margin-top: 25px;
+            color: #94a3b8;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+
+        /* -------------------------------
+           BUTTON
+        -------------------------------- */
+
+        button {
+            margin-top: 25px;
+            padding: 12px 28px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            background: #f8fafc;
+            color: #0f172a;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        button:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+
+        /* -------------------------------
+           RESPONSIVE
+        -------------------------------- */
+
+        @media (max-width: 600px) {
+
+            .container {
+                padding: 25px 15px;
+            }
+
+            .warning {
+                font-size: 55px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+
+            .message {
+                font-size: 15px;
+            }
+
+            .score {
+                font-size: 17px;
+            }
+
+            .domain-info > div {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 5px;
+            }
+            .action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 25px;
+}
+
+.action-buttons button {
+    margin-top: 0;
+}
+
+.continue-button {
+    background: #f59e0b;
+    color: #111827;
+}
+
+.continue-button:hover {
+    background: #fbbf24;
+}
+
+.continue-warning {
+    display: none;
+    margin-top: 15px;
+    padding: 14px;
+    border: 1px solid #f59e0b;
+    border-radius: 8px;
+    background: #422006;
+    color: #fef3c7;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.continue-warning.visible {
+    display: block;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+            #domain,
+            #domainAge,
+            #domainRisk {
+                text-align: left;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Warning Icon -->
+        <div class="warning">⚠️</div>
+
+        <!-- Main Heading -->
+        <h1>Website Blocked</h1>
+
+        <p class="message">
+            Spot the Fake detected a potentially dangerous website.
+        </p>
+
+        <!-- Blocked URL -->
+        <div class="url" id="url">
+            Checking URL...
+        </div>
+
+        <!-- Risk Score -->
+        <div class="score" id="score">
+            Risk Level: UNKNOWN | Risk Score: N/A
+        </div>
+
+        <!-- Security Reasons -->
+        <div class="reasons-section">
+
+            <h2>Why was this blocked?</h2>
+
+            <ul id="reasons">
+                <li>Analyzing security signals...</li>
+            </ul>
+
+        </div>
+
+        <!-- Domain Intelligence -->
+        <div class="domain-section">
+
+            <h2>Domain Intelligence</h2>
+
+            <div class="domain-info">
+
+                <div>
+                    <span class="label">Domain</span>
+                    <span id="domain">Unknown</span>
+                </div>
+
+                <div>
+                    <span class="label">Domain Age</span>
+                    <span id="domainAge">Unknown</span>
+                </div>
+
+                <div>
+                    <span class="label">Domain Risk</span>
+                    <span id="domainRisk">UNKNOWN</span>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Explanation -->
+        <p class="reason">
+            This website was blocked because its risk score exceeded
+            the configured protection threshold.
+        </p>
+
+       <div class="action-buttons">
+    <button id="newTabButton" type="button">
+        Open a New Tab
+    </button>
+
+    <button id="continueButton" class="continue-button" type="button">
+        Continue Anyway
+    </button>
+</div>
+
+<p id="continueWarning" class="continue-warning" role="alert">
+    Warning: continuing may expose you to phishing, malware, or attempts
+    to steal your information. Only continue if you trust this website.
+</p>
+
+    </div>
+
+    <!-- JavaScript -->
+    <script src="blocked.js"></script>
+
+</body>
+
+</html>
