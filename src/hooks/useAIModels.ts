@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { modelLoader } from '../services/modelLoader';
 import * as tf from '@tensorflow/tfjs';
 
@@ -18,12 +18,9 @@ export const useAIModels = () => {
 
   const [isReady, setIsReady] = useState(false);
 
-  useEffect(() => {
-    loadAllModels();
-  }, []);
-
-  const loadAllModels = async () => {
+  const loadAllModels = useCallback(async () => {
     const modelNames = ['phishing-detector', 'content-classifier', 'domain-analyzer'];
+    let allLoaded = true;
     
     for (const modelName of modelNames) {
       setModelStatuses(prev => 
@@ -45,6 +42,7 @@ export const useAIModels = () => {
           )
         );
       } catch (error) {
+        allLoaded = false;
         console.error(`Failed to load model ${modelName}:`, error);
         
         setModelStatuses(prev => 
@@ -57,10 +55,12 @@ export const useAIModels = () => {
       }
     }
 
-    // Check if all models are loaded
-    const allLoaded = modelStatuses.every(status => status.loaded);
     setIsReady(allLoaded);
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadAllModels();
+  }, [loadAllModels]);
 
   const getModelInfo = () => {
     return {

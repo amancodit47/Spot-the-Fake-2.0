@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checking destination · Spot the Fake</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="gate-body">
+  <main class="gate-card" aria-labelledby="gateTitle">
+    <span class="gate-mark" aria-hidden="true">S</span>
+    <p class="section-label">SPOT THE FAKE</p>
+    <h1 id="gateTitle">Checking destination</h1>
+    <p id="gateStatus" class="gate-status" role="status" aria-live="polite">The website will remain unopened while its URL is checked.</p>
+    <p id="gateDestination" class="gate-destination"></p>
+    <div id="gateActions" class="gate-actions" hidden>
+      <button id="retryButton" type="button">Retry check</button>
+      <button id="leaveButton" class="secondary-button" type="button">Leave this destination</button>
+    </div>
+    <p class="gate-privacy">Only a privacy-sanitized URL is sent for precheck. Page text and form data are not collected by this flow.</p>
+  </main>
+  <script type="module" src="check-before.js"></script>
+</body>
+</html>

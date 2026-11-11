@@ -1,0 +1,17 @@
+{
+  "notice": "All hostnames are reserved .example names or documentation IPs. These fixtures are synthetic test cases, not a representative accuracy dataset.",
+  "cases": [
+    {"id": "benign_reserved_root", "expected": "legitimate", "url": "https://example.com/"},
+    {"id": "benign_reserved_docs", "expected": "legitimate", "url": "https://docs.example.com/reference/api/v2/overview"},
+    {"id": "benign_search_query", "expected": "legitimate", "url": "https://search.example.com/search?q=weather&source=synthetic"},
+    {"id": "benign_login_path", "expected": "legitimate", "url": "https://accounts.example.com/login"},
+    {"id": "benign_long_identifier", "expected": "legitimate", "url": "https://files.example.com/download/aB7xQ2kM9pL4"},
+    {"id": "benign_short_entropy_path", "expected": "legitimate", "url": "https://en.wikipedia.org/wiki/G"},
+    {"id": "benign_idn_example", "expected": "legitimate", "url": "https://xn--bcher-kva.example/"},
+    {"id": "phishing_suspicious_login", "expected": "phishing", "url": "https://secure-login-verify.account-check.example/verify/account/password/update"},
+    {"id": "phishing_brand_like_host", "expected": "phishing", "url": "https://paypal.account-login.example/secure/verify"},
+    {"id": "phishing_excessive_subdomains", "expected": "phishing", "url": "https://signin.verify.account.secure.example/login/confirm"},
+    {"id": "phishing_obfuscated_path", "expected": "phishing", "url": "https://billing.example.com/%2f%2f0xdeadbeef/login/verify"},
+    {"id": "phishing_documentation_ip", "expected": "phishing", "url": "http://192.0.2.44/login/verify/account/password"}
+  ]
+}

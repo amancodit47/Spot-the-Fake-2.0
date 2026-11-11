@@ -1,6 +1,4 @@
 import * as tf from '@tensorflow/tfjs';
-import { HfInference } from '@huggingface/inference';
-import OpenAI from 'openai';
 
 // Simple tokenizer class for browser compatibility
 class SimpleTokenizer {
@@ -31,16 +29,6 @@ function analyzeSentiment(text: string): { score: number; comparative: number } 
     comparative: words.length > 0 ? score / words.length : 0
   };
 }
-
-// Initialize AI services
-const hf = import.meta.env.VITE_HUGGINGFACE_API_KEY ? 
-  new HfInference(import.meta.env.VITE_HUGGINGFACE_API_KEY) : null;
-
-const openai = import.meta.env.VITE_OPENAI_API_KEY ? 
-  new OpenAI({
-    apiKey: import.meta.env.VITE_OPENAI_API_KEY,
-    dangerouslyAllowBrowser: true
-  }) : null;
 
 export interface AIAnalysisResult {
   riskScore: number;
@@ -185,19 +173,6 @@ export class NLPAnalyzer {
       // Detect suspicious patterns
       const suspiciousPatterns = this.detectSuspiciousPatterns(text);
       
-      // Use Hugging Face for text classification
-      let classificationResult;
-      
-      if (hf) {
-        try {
-          classificationResult = await hf.textClassification({
-            model: 'martin-ha/toxic-comment-model',
-            inputs: text
-          });
-        } catch (error) {
-          console.warn('Hugging Face API error, using fallback analysis');
-        }
-      }
       // Calculate phishing probability based on multiple factors
       const phishingProbability = this.calculatePhishingProbability(
         text, 
@@ -239,7 +214,7 @@ export class NLPAnalyzer {
 
   private calculatePhishingProbability(
     text: string, 
-    sentiment: any, 
+    sentiment: { score: number; comparative: number },
     patterns: string[]
   ): number {
     let probability = 0;
@@ -708,7 +683,12 @@ export class FraudDetectionAI {
     );
   }
 
-  private generateDetectionReasons(analysis: any): string[] {
+  private generateDetectionReasons(analysis: {
+    nlpResult: { suspiciousPatterns: string[] };
+    domainResult: { isTyposquatting: boolean; registrationAge: number };
+    behavioralResult: { suspiciousRedirects: boolean; formAnalysis: number };
+    riskScore: number;
+  }): string[] {
     const reasons: string[] = [];
 
     if (analysis.nlpResult.suspiciousPatterns.length > 0) {

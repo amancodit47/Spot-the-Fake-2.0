@@ -1,59 +1,10 @@
-import React from 'react';
-import { Shield, Search, Database, BarChart3, Puzzle } from 'lucide-react';
+import { BarChart3, Database, LayoutDashboard, Puzzle, Search, Shield } from 'lucide-react';
+import type { Page } from '../App';
 
-interface HeaderProps {
-  currentPage: string;
-  setCurrentPage: (page: string) => void;
-}
-
-const Header: React.FC<HeaderProps> = ({ currentPage, setCurrentPage }) => {
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: Shield },
-    { id: 'scanner', label: 'Scanner', icon: Search },
-    { id: 'threats', label: 'Threat DB', icon: Database },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'extension', label: 'Extension', icon: Puzzle },
+export default function Header({ currentPage, setCurrentPage, userEmail, onLogout }: { currentPage: Page; setCurrentPage: (page: Page) => void; userEmail: string; onLogout: () => void }) {
+  const items: { id: Page; label: string; Icon: typeof Shield }[] = [
+    { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard }, { id: 'scanner', label: 'URL analysis', Icon: Search },
+    { id: 'threats', label: 'Threat cache', Icon: Database }, { id: 'analytics', label: 'Activity', Icon: BarChart3 }, { id: 'extension', label: 'Extension', Icon: Puzzle },
   ];
-
-  return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center justify-center w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-lg">
-              <Shield className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">Spot the Fake</h1>
-              <p className="text-xs text-gray-500">AI Fraud Detection</p>
-            </div>
-          </div>
-          
-          <nav className="flex space-x-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentPage === item.id;
-              
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setCurrentPage(item.id)}
-                  className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                    isActive
-                      ? 'bg-blue-100 text-blue-700 shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span className="hidden sm:block">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </div>
-    </header>
-  );
-};
-
-export default Header;
+  return <header className="topbar"><a className="brand" href="#main-content" onClick={(event) => { event.preventDefault(); setCurrentPage('dashboard'); }}><span className="brand-mark"><Shield size={20} /></span><span><strong>Spot the Fake</strong><small>Browser security</small></span></a><nav className="primary-nav" aria-label="Main navigation">{items.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={currentPage === id ? 'page' : undefined} className={`nav-item ${currentPage === id ? 'selected' : ''}`} onClick={() => setCurrentPage(id)}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}</nav><div className="account-controls"><span title={userEmail}>{userEmail}</span><button type="button" className="button secondary" onClick={onLogout}>Sign out</button></div></header>;
+}

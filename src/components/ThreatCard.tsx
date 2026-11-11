@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Clock, ExternalLink } from 'lucide-react';
+import { Clock, ExternalLink } from 'lucide-react';
 
 interface ThreatCardProps {
   threat: {

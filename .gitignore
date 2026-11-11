@@ -48,6 +48,8 @@ htmlcov/
 # Model training temporary files
 *.pkl
 *.joblib
+backend/ml/data/
+extension/_metadata/
 
 # OS files
 Thumbs.db

@@ -1,170 +1,80 @@
+import { normalizeCheckBeforeTarget } from "./check-before.mjs";
+
 document.addEventListener("DOMContentLoaded", async () => {
-    const currentUrlElement = document.getElementById("currentUrl");
-    const riskLevelElement = document.getElementById("riskLevel");
-    const riskMessageElement = document.getElementById("riskMessage");
-
-    function isRestrictedPage(url) {
-        return (
-            url.startsWith("chrome://") ||
-            url.startsWith("chrome-extension://") ||
-            url.startsWith("about:")
-        );
-    }
-
-    function isBlockedPage(url) {
+    const $ = (id) => document.getElementById(id);
+    const safeOrigin = (raw) => { try { const u = new URL(raw); return ["http:", "https:"].includes(u.protocol) ? u.origin : "Browser internal page"; } catch { return "Website unavailable"; } };
+    async function backendStatus() {
         try {
-            const parsed = new URL(url);
-
-            return (
-                parsed.protocol === "chrome-extension:" &&
-                parsed.pathname.endsWith("/blocked/blocked.html")
-            );
+            const stored = await chrome.storage.sync.get("spotFakeApiUrl");
+            const base = stored.spotFakeApiUrl || "http://127.0.0.1:8000";
+            const u = new URL(base);
+            if (!["https:"].includes(u.protocol) && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return false;
+            const response = await fetch(`${u.origin}/health`, { signal: AbortSignal.timeout(3000) });
+            const body = await response.json();
+            return response.ok && body?.status === "healthy";
+        } catch { return false; }
+    }
+    async function accountFeatureStatus(backendOnline) {
+        const element = $("accountFeatureStatus");
+        try {
+            const result = await chrome.runtime.sendMessage({ type: "AUTH_STATUS" });
+            element.textContent = result?.success && result.connected && backendOnline
+                ? `Account connected as ${result.user.email}; cloud features are available.`
+                : result?.success && result.connected
+                    ? "Account connected; cloud features need the backend. Local protection remains active."
+                    : "Account activity and cloud cache sync require sign-in; sign-in is temporarily unavailable.";
         } catch {
-            return false;
+            element.textContent = "Account activity and cloud cache sync require sign-in.";
         }
     }
-
-    function getOriginalUrl(url) {
+    const checkForm = $("checkBeforeForm");
+    checkForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const input = $("checkBeforeUrl");
+        const status = $("checkBeforeStatus");
+        const button = $("checkBeforeButton");
+        const target = normalizeCheckBeforeTarget(input.value);
+        if (!target) {
+            status.textContent = "Enter a valid HTTP or HTTPS URL without embedded credentials.";
+            input.setAttribute("aria-invalid", "true");
+            input.focus();
+            return;
+        }
+        input.removeAttribute("aria-invalid");
+        button.disabled = true;
+        status.textContent = "Opening a protected check page…";
         try {
-            const parsed = new URL(url);
-
-            if (isBlockedPage(url)) {
-                return parsed.searchParams.get("url") || url;
-            }
+            const response = await chrome.runtime.sendMessage({ type: "CREATE_CHECK_BEFORE", targetUrl: target });
+            if (!response?.success) throw new Error(response?.error || "Could not start the destination check.");
+            window.close();
         } catch (error) {
-            console.warn("[Spot the Fake] Could not parse URL:", error);
+            status.textContent = error.message || "Could not start the destination check.";
+            button.disabled = false;
         }
-
-        return url;
-    }
-
-    function displayResult(level, score, reasons = []) {
-        const normalizedLevel = String(level || "UNKNOWN").toUpperCase();
-
-        riskLevelElement.className = "risk";
-
-        if (score === undefined || score === null || score === "") {
-            riskLevelElement.textContent = normalizedLevel;
-        } else {
-            riskLevelElement.textContent =
-                `${normalizedLevel} · Risk points: ${score}`;
-        }
-
-        if (normalizedLevel === "LOW") {
-            riskLevelElement.classList.add("risk-low");
-            riskMessageElement.textContent =
-                "No high-risk signals were detected.";
-            return;
-        }
-
-        if (normalizedLevel === "MEDIUM") {
-            riskLevelElement.classList.add("risk-medium");
-            riskMessageElement.textContent =
-                "Some suspicious signals were detected. Stay cautious.";
-            return;
-        }
-
-        if (normalizedLevel === "HIGH") {
-            riskLevelElement.classList.add("risk-high");
-
-            const validReasons = Array.isArray(reasons)
-                ? reasons.filter(reason => typeof reason === "string")
-                : [];
-
-            riskMessageElement.textContent = validReasons.length
-                ? `High-risk signals were detected. Reasons: ${validReasons.join(" ")}`
-                : "High-risk signals were detected on this page.";
-
-            return;
-        }
-
-        riskMessageElement.textContent =
-            "The scan result is unavailable.";
-    }
-
+    });
     try {
-        const tabs = await chrome.tabs.query({
-            active: true,
-            currentWindow: true
-        });
-
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
         const tab = tabs[0];
-
-        if (!tab || !tab.url || tab.id === undefined) {
-            currentUrlElement.textContent =
-                "Unable to detect current tab.";
-            displayResult("UNKNOWN", null);
-            return;
+        $("currentUrl").textContent = tab?.url ? safeOrigin(tab.url) : "Unable to detect current tab";
+        const state = await chrome.storage.local.get("spotFakeResults");
+        const item = tab?.id === undefined ? null : state.spotFakeResults?.[String(tab.id)];
+        if (item) {
+            const level = String(item.risk_level || "UNKNOWN").toUpperCase();
+            $("riskLevel").textContent = item.risk_points == null ? level : `${level} · ${item.risk_points} risk points`;
+            $("riskLevel").className = `popup-risk risk-${level.toLowerCase()}`;
+            $("riskMessage").textContent = Array.isArray(item.reasons) && item.reasons.length ? item.reasons.join(" ") : level === "LOW" ? "No high-risk signals were detected." : "No explanation is available for this result.";
         }
-
-        currentUrlElement.textContent = getOriginalUrl(tab.url);
-
-        /*
-         * On the extension's blocked page, read the authoritative
-         * result from the blocked-page URL parameters.
-         */
-        if (isBlockedPage(tab.url)) {
-            const blockedUrl = new URL(tab.url);
-            const level = blockedUrl.searchParams.get("level") || "UNKNOWN";
-            const score = blockedUrl.searchParams.get("score");
-            let reasons = [];
-
-            try {
-                const reasonsParam =
-                    blockedUrl.searchParams.get("reasons");
-
-                reasons = reasonsParam
-                    ? JSON.parse(reasonsParam)
-                    : [];
-            } catch (error) {
-                console.warn(
-                    "[Spot the Fake] Could not parse blocked reasons:",
-                    error
-                );
-            }
-
-            displayResult(level, score, reasons);
-            return;
-        }
-
-        if (isRestrictedPage(tab.url)) {
-            riskLevelElement.textContent = "Not scanned";
-            riskMessageElement.textContent =
-                "Browser internal pages are not analyzed.";
-            return;
-        }
-
-        const stored = await chrome.storage.local.get("spotFakeResults");
-        const results = stored.spotFakeResults || {};
-        const result = results[String(tab.id)];
-
-        if (!result) {
-            riskLevelElement.textContent = "Not scanned yet";
-            riskMessageElement.textContent =
-                "Waiting for the extension's detection result.";
-            return;
-        }
-
-        // Prefer the integer risk-points field.
-        // Do not display phishing_probability or risk_score as points.
-        const score =
-            result.risk_points !== undefined &&
-            result.risk_points !== null
-                ? result.risk_points
-                : null;
-
-        displayResult(
-            result.risk_level,
-            score,
-            result.reasons || []
-        );
-    } catch (error) {
-        console.error("[Spot the Fake] Popup error:", error);
-
-        currentUrlElement.textContent =
-            "Could not load current tab.";
-        riskLevelElement.textContent = "Unavailable";
-        riskMessageElement.textContent =
-            "Check that the extension is enabled.";
+        const online = await backendStatus();
+        $("protectionStatus").textContent = "Extension is running";
+        $("backendStatus").textContent = online ? "Analysis backend is reachable" : "Analysis backend is unavailable";
+        $("backendStatus").className = online ? "online" : "offline";
+        await accountFeatureStatus(online);
+        const rules = await chrome.declarativeNetRequest.getDynamicRules();
+        $("ruleStatus").textContent = `${rules.length} active local block rule${rules.length === 1 ? "" : "s"}`;
+    } catch {
+        $("protectionStatus").textContent = "Extension status unavailable";
+        $("backendStatus").textContent = "Could not read extension state";
+        $("riskLevel").textContent = "Unavailable";
+        $("riskMessage").textContent = "Try reloading the extension from chrome://extensions.";
     }
 });

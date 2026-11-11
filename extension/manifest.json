@@ -3,7 +3,10 @@
   "name": "Spot the Fake",
   "version": "2.1.0",
   "description": "Phishing protection using URL and page signals.",
+  "minimum_chrome_version": "106",
   "permissions": [
+    "declarativeNetRequest",
+    "alarms",
     "webNavigation",
     "storage",
     "tabs"
@@ -12,8 +15,24 @@
     "<all_urls>"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "trusted_loopback_allowlist",
+        "enabled": true,
+        "path": "loopback-allow-rules.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["blocked/blocked.html"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -30,5 +49,5 @@
   "default_title": "Spot the Fake",
   "default_popup": "popup.html"
 },
-  "options_page": "blocked/blocked.html"
+  "options_page": "options.html"
 }

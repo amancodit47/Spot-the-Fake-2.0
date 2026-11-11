@@ -1,5 +1,4 @@
 import { fraudDetectionAI } from './aiModels';
-import { webScraper } from './webScraper';
 
 export interface RealTimeAlert {
   id: string;

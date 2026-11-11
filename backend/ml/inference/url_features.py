@@ -5,6 +5,15 @@ from urllib.parse import urlparse
 import tldextract
 
 
+# Use the bundled Public Suffix List snapshot and disable filesystem caching.
+# Inference must not need a live network fetch or a shared cache lock.
+_TLD_EXTRACTOR = tldextract.TLDExtract(
+    cache_dir=None,
+    suffix_list_urls=(),
+    fallback_to_snapshot=True,
+)
+
+
 FEATURE_COLUMNS = [
     # Existing URL features
     "URLLength",
@@ -151,7 +160,7 @@ def extract_url_features(url: str) -> dict:
 
     hostname = parsed.hostname or ""
 
-    extracted = tldextract.extract(url)
+    extracted = _TLD_EXTRACTOR(url)
 
     domain = extracted.domain
     suffix = extracted.suffix

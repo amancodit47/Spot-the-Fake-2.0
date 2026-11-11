@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Spot the Fake - Site Blocked</title>
+    <link rel="stylesheet" href="../ui.css">
 
     <style>
         * {
@@ -281,18 +282,25 @@ button:disabled {
     </style>
 </head>
 
-<body>
+<body class="blocked-body">
 
-    <div class="container">
+    <div class="container blocked-container">
+
+        <section id="developerTestPanel" hidden aria-live="polite">
+            <div class="warning">🧪</div>
+            <h1 id="developerTestTitle">Chrome runtime integration check</h1>
+            <p class="message" id="developerTestStatus">Verifying the navigation redirect and session rule cleanup…</p>
+            <button id="developerTestClose" type="button">Close test tab</button>
+        </section>
 
         <!-- Warning Icon -->
         <div class="warning">⚠️</div>
 
         <!-- Main Heading -->
-        <h1>Website Blocked</h1>
+        <h1>Navigation blocked</h1>
 
         <p class="message">
-            Spot the Fake detected a potentially dangerous website.
+            This destination matched a confirmed high-confidence threat in the local protection rules.
         </p>
 
         <!-- Blocked URL -->
@@ -344,13 +352,12 @@ button:disabled {
 
         <!-- Explanation -->
         <p class="reason">
-            This website was blocked because its risk score exceeded
-            the configured protection threshold.
+            Review the evidence below. If you choose to continue, the bypass applies once to this exact destination and expires automatically.
         </p>
 
        <div class="action-buttons">
     <button id="newTabButton" type="button">
-        Open a New Tab
+        Return to Safety
     </button>
 
     <button id="continueButton" class="continue-button" type="button">

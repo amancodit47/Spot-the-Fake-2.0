@@ -4,6 +4,12 @@ from urllib.parse import urlparse
 
 import tldextract
 
+_TLD_EXTRACTOR = tldextract.TLDExtract(
+    cache_dir=None,
+    suffix_list_urls=(),
+    fallback_to_snapshot=True,
+)
+
 
 SUSPICIOUS_KEYWORDS = {
     "login",
@@ -67,7 +73,7 @@ def analyze_url(url: str) -> dict:
 
     hostname = parsed.hostname or ""
 
-    extracted = tldextract.extract(url)
+    extracted = _TLD_EXTRACTOR(url)
 
     domain = extracted.domain
     suffix = extracted.suffix

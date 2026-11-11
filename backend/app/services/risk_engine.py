@@ -5,12 +5,17 @@ def calculate_security_risk(
     prediction: Dict,
     domain_intelligence: Dict | None = None,
     page_analysis: Dict | None = None,
+    brand_mismatch_evidence: list[Dict] | None = None,
+    scoring_features: Dict | None = None,
 ) -> Dict:
     phishing_probability = float(
         prediction["phishing_probability"]
     )
 
-    features = prediction["features"]
+    # `prediction.features` and probability remain the untouched model output.
+    # Callers may provide narrower features for transparent heuristic scoring
+    # (for example, excluding search query text from destination evidence).
+    features = scoring_features if scoring_features is not None else prediction["features"]
 
     risk_points = 0
     reasons = []
@@ -217,6 +222,15 @@ def calculate_security_risk(
             reasons.append(
                 "Page contains multiple embedded frames."
             )
+
+    # Brand mismatch is a single supporting point, even if multiple brand
+    # names are claimed. It cannot independently reach the HIGH threshold.
+    if brand_mismatch_evidence:
+        evidence = brand_mismatch_evidence[0]
+        risk_points += 1
+        reasons.append(
+            f"{evidence['reason']} This is supporting evidence, not a standalone block signal."
+        )
 
     # --------------------------------------------------
     # 9. FINAL RISK LEVEL

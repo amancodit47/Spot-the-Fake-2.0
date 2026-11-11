@@ -196,27 +196,12 @@ cd spot-the-fake
 # Install dependencies
 npm install
 
-# Set up environment variables (copy .env.example to .env)
-cp .env.example .env
-# Edit .env and add your API keys for full functionality
+# Configure the backend and frontend environment separately. See the
+# Deployment section below; never put backend credentials in VITE_* variables.
 
 # Start development server
 npm run dev
 ```
-
-### API Keys Setup (Optional but Recommended)
-
-For full AI functionality, add these API keys to your `.env` file:
-
-```bash
-# OpenAI API (for advanced content analysis)
-VITE_OPENAI_API_KEY=your_openai_api_key
-
-# Hugging Face API (for NLP models)
-VITE_HUGGINGFACE_API_KEY=your_huggingface_api_key
-```
-
-**Note**: The system works without API keys using local TensorFlow.js models, but external APIs provide enhanced accuracy.
 
 ### Development
 ```bash
@@ -243,11 +228,9 @@ The application includes real AI models that work immediately without external d
 - **Pattern Recognition**: Client-side feature extraction and classification
 - **No External Dependencies**: Works offline after initial model loading
 
-### Enhanced AI Features (With API Keys)
-- **Hugging Face Models**: Access to state-of-the-art transformer models
-- **OpenAI Integration**: Advanced content understanding and analysis
-- **Real-time Updates**: Live threat intelligence feeds
-- **Improved Accuracy**: Enhanced detection rates with cloud-based models
+### Backend analysis
+- URL and page analysis are provided by the FastAPI backend.
+- The frontend needs only `VITE_API_BASE_URL`; do not add model-provider secrets to the browser bundle.
 
 ## 📱 Browser Extension
 
@@ -265,6 +248,14 @@ The application includes a complete Chrome extension simulation with downloadabl
 3. Open Chrome and navigate to `chrome://extensions/`
 4. Enable "Developer mode"
 5. Click "Load unpacked" and select the extension folder
+
+### Chrome runtime integration check (unpacked development install)
+
+Start the FastAPI backend on the configured API URL, load the repository's `extension` folder with **Load unpacked**, and open the extension's **Options** page. The **Developer integration check** section appears only when Chrome reports the extension install type as `development`. Click **Run Chrome runtime test**.
+
+The extension sends the fixed synthetic URL `https://account-login-verify.secure-credential.invalid/signin/password/update?confirm=secure&token=phase4a` to `POST /api/v1/precheck`. The test continues only when the real backend returns the existing confirmed HIGH-risk response; it does not change model settings. The worker creates a tab-scoped session DNR rule and navigates a new test tab to that reserved `.invalid` address. DNR should redirect it to an extension test page before DNS or an HTTP request. On that redirect, the worker removes the test rule and verifies it is absent. Test state is held in `chrome.storage.session`; it is not added to the persistent threat cache or tab result records. Closing the test page also cleans up its rule and state, and a one-minute expiry alarm removes abandoned test state.
+
+To inspect extension logs, open `chrome://extensions/`, find Spot the Fake, click **Service worker** / **Inspect**, and watch the DevTools Console while navigating or running the test. Structured diagnostics are enabled only for unpacked development installs and log the URL origin and hostname without path, query, or credentials. For backend logs, inspect the terminal or process output running Uvicorn; the extension makes the precheck request there. Browser console output and backend process logs must be checked separately. A successful automated test does not prove this Chrome runtime flow; run the test in Chrome and verify the test page says the rule was removed.
 
 ## 🛡️ Security Features
 
@@ -355,3 +346,50 @@ Experience the AI-powered fraud detection system: https://ai-powered-fraud-det-c
 ---w
 
 **Built with ❤️ using React, TypeScript, TensorFlow.js, and Real AI Models**
+
+## MVP deployment
+
+The production frontend is a Vite build and the API is a FastAPI service. Do not put credentials in frontend variables: Vite exposes every `VITE_*` value to browser code. The only frontend setting is `VITE_API_BASE_URL`.
+
+### MongoDB Atlas
+
+1. Create an Atlas database named `spot_the_fake` and a database user with least-privilege access to that database.
+2. Add the Render service's outbound IP addresses to the Atlas Network Access list. Avoid a global `0.0.0.0/0` entry.
+3. Keep the Atlas connection URI private and provide it to Render as `MONGODB_URI`. Set `MONGODB_DATABASE=spot_the_fake`. The backend creates indexes at startup, so the database user must be allowed to create indexes.
+
+### FastAPI on Render
+
+Create a Web Service from this repository with:
+
+- Root directory: `backend`
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Health check path: `/health`
+
+Set these Render environment variables: `APP_ENV=production`, `MONGODB_URI`, `MONGODB_DATABASE`, `AUTH_SIGNING_KEY`, and `CORS_ALLOWED_ORIGINS`. Generate `AUTH_SIGNING_KEY` as a random value of at least 32 bytes in a secret manager. `CORS_ALLOWED_ORIGINS` must be a comma-separated list of exact origins, with no wildcard. The `/health` endpoint checks process liveness; `/ready` also checks model and authentication database readiness and should return 200 after configuration is complete.
+
+Registration is disabled by default. For initial account creation, temporarily configure `AUTH_REGISTRATION_ENABLED=true` and a private `AUTH_REGISTRATION_KEY` (at least 32 bytes); after creating the intended account, disable registration and remove the bootstrap key unless ongoing registration is part of the release plan. Optional settings and defaults are listed in `.env.example`.
+
+### Frontend on Vercel
+
+Import the repository as a Vite project using the repository root, build command `npm run build`, and output directory `dist`. Set `VITE_API_BASE_URL` to the Render API HTTPS origin. Do not set `VITE_OPENAI_API_KEY`, `VITE_HUGGINGFACE_API_KEY`, or any other private credential in Vercel frontend variables; the current frontend source does not use those provider variables.
+
+**Account-session domain constraint:** The backend uses `SameSite=Lax` cookies for dashboard sessions. A default `*.vercel.app` frontend calling a default `*.onrender.com` API is cross-site, so browser cookie sessions may not work. Before enabling account features publicly, use HTTPS custom domains that are same-site (for example, `app.example.com` and `api.example.com`) or provide a deliberate same-site proxy design. Set `CORS_ALLOWED_ORIGINS` to the exact final frontend origin. This repository does not implement that proxy.
+
+### Chrome extension demonstration
+
+For the MVP demonstration, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the repository's `extension` directory. In the extension's Options page, set the API URL to the deployed Render HTTPS origin. The extension defaults to loopback for local development but accepts a configured HTTPS API URL. Extension account sign-in is disabled in the current Options UI, so demonstrate its anonymous scanning and local protection features only. The extension's requested permissions are defined in its Manifest V3 manifest and are not changed by these deployment steps.
+
+### Automated tests and evaluation support
+
+Install backend dependencies with `pip install -r backend/requirements.txt`, then run from the repository root:
+
+```bash
+python -m unittest discover -s backend/tests -v
+npm ci
+npm test
+```
+
+The backend suite uses `unittest` and FastAPI's test client; it does not require a live MongoDB for its isolated repository tests. The extension suite uses Node's built-in test runner and the existing `jsdom` package dependency. These commands have not been run as part of this documentation update.
+
+Commit all files under `backend/tests/` and `extension/tests/`. Two backend evaluation tests also require the evaluation support source and fixture: `backend/ml/evaluation/phase4c/__init__.py`, `data.py`, `evaluate_fixtures.py`, `evaluate_model.py`, `evaluate_privacy.py`, `features.py`, `metrics.py`, `phase4d.py`, `splits.py`, and `fixtures/synthetic_urls.json`. Include those files if committing the complete backend test suite. Do not commit evaluation reports, downloaded datasets, generated caches, or `__pycache__` files. Evaluation tooling reads the tracked model artifact and does not train or replace it.

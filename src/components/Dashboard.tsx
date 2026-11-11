@@ -1,224 +1,58 @@
-import React, { useState, useEffect } from 'react';
-import { Shield, AlertTriangle, TrendingUp, Eye, Zap, Globe } from 'lucide-react';
-import ThreatCard from './ThreatCard';
-import RiskChart from './RiskChart';
-import { realTimeDetection, RealTimeAlert } from '../services/realTimeDetection';
-import AIModelStatus from './AIModelStatus';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, ArrowRight, Clock3, Database, Loader2, Shield, ShieldCheck } from 'lucide-react';
+import type { Page } from '../App';
+import { checkBackend } from '../services/analysisApi';
+import { getRecentSecurityEvents, getSecurityActivity, type SecurityActivity, type SecurityEvent } from '../services/securityEventsApi';
 
-interface PendingThreat {
-  alert: RealTimeAlert;
-  timeoutId: NodeJS.Timeout;
+function formatEventTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? 'Date unavailable' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
-const Dashboard: React.FC = () => {
-  const [stats, setStats] = useState({
-    totalScanned: 0,
-    threatsDetected: 0,
-    riskScore: 0,
-    activeThreats: 0
-  });
 
-  const [recentThreats, setRecentThreats] = useState<RealTimeAlert[]>([]);
-  const [isMonitoring, setIsMonitoring] = useState(false);
-
-  useEffect(() => {
-    // Start real-time monitoring
-    realTimeDetection.startMonitoring();
-    setIsMonitoring(true);
-
-    // Subscribe to real-time alerts
-    const unsubscribe = realTimeDetection.subscribe((alert: RealTimeAlert) => {
-      // Add threat directly to the list without delay
-      setRecentThreats(prev => [alert, ...prev.slice(0, 4)]); // Keep last 5 alerts
-      
-      // Update stats when new threats are detected
-      setStats(prev => ({
-        ...prev,
-        threatsDetected: prev.threatsDetected + 1,
-        activeThreats: prev.activeThreats + (alert.blocked ? 1 : 0)
-      }));
-    });
-
-    // Load initial alerts
-    setRecentThreats(realTimeDetection.getRecentAlerts(5));
-
-    const interval = setInterval(() => {
-      setStats(prev => ({
-        totalScanned: prev.totalScanned + Math.floor(Math.random() * 3) + 1,
-        threatsDetected: prev.threatsDetected,
-        riskScore: Math.floor(Math.random() * 20) + 15,
-        activeThreats: prev.activeThreats
-      }));
-    }, 3000);
-
-    return () => {
-      clearInterval(interval);
-      unsubscribe();
-      realTimeDetection.stopMonitoring();
-      setIsMonitoring(false);
-    };
+export default function Dashboard({ onNavigate }: { onNavigate: (page: Page) => void }) {
+  const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [events, setEvents] = useState<SecurityEvent[]>([]);
+  const [activity, setActivity] = useState<SecurityActivity | null>(null);
+  const [activityStatus, setActivityStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [activityError, setActivityError] = useState('');
+  useEffect(() => { let mounted = true; const refresh = () => checkBackend().then(ok => { if (mounted) setBackend(ok ? 'online' : 'offline'); }); refresh(); const id = window.setInterval(refresh, 30000); return () => { mounted = false; window.clearInterval(id); }; }, []);
+  const refreshActivity = useCallback(() => {
+    setActivityStatus('loading');
+    setActivityError('');
+    Promise.all([getRecentSecurityEvents(5), getSecurityActivity(30)])
+      .then(([recent, stats]) => { setEvents(recent.items); setActivity(stats); setActivityStatus('ready'); })
+      .catch(error => { setActivityError(error instanceof Error ? error.message : 'Activity data is unavailable.'); setActivityStatus('error'); });
   }, []);
-
-  const statCards = [
-    {
-      title: 'Total Scanned',
-      value: (24847 + stats.totalScanned).toLocaleString(),
-      change: '+12.5%',
-      icon: Eye,
-      color: 'blue'
-    },
-    {
-      title: 'Threats Detected',
-      value: (1243 + stats.threatsDetected).toLocaleString(),
-      change: '+8.2%',
-      icon: AlertTriangle,
-      color: 'red'
-    },
-    {
-      title: 'Risk Score',
-      value: stats.riskScore,
-      change: 'Low',
-      icon: Shield,
-      color: 'green'
-    },
-    {
-      title: 'Active Threats',
-      value: stats.activeThreats,
-      change: '-5.1%',
-      icon: Zap,
-      color: 'orange'
-    }
-  ];
-
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Security Dashboard</h1>
-        <p className="text-gray-600">Real-time monitoring of fraudulent content across the web</p>
+  useEffect(() => {
+    refreshActivity();
+    window.addEventListener('security-activity-updated', refreshActivity);
+    const timer = window.setInterval(refreshActivity, 30000);
+    return () => { window.removeEventListener('security-activity-updated', refreshActivity); window.clearInterval(timer); };
+  }, [refreshActivity]);
+  const activityTotal = activity?.total_events ?? 0;
+  const scanCount = activity?.total_scans ?? 0;
+  const warningCount = activity?.warnings ?? 0;
+  const threatCount = activity?.confirmed_threats ?? 0;
+  const allowedCount = activity?.allowed_urls ?? 0;
+  const blockCount = activity?.blocked_urls ?? 0;
+  return <section className="page-wrap"><div className="page-heading"><div><div className="eyebrow">SECURITY OVERVIEW</div><h1>Protection overview</h1><p>Current service connectivity and available security data.</p></div><button className="button primary" onClick={() => onNavigate('scanner')}><Shield size={17} /> Analyze a URL</button></div>
+    <div className="status-grid"><article className="panel status-panel"><span className={`status-icon ${backend === 'online' ? 'good' : backend === 'offline' ? 'bad' : ''}`}>{backend === 'offline' ? <AlertCircle size={19} /> : <ShieldCheck size={19} />}</span><div><span className="eyebrow">FASTAPI ANALYSIS</span><h2>{backend === 'checking' ? 'Checking connection' : backend === 'online' ? 'Backend available' : 'Backend unavailable'}</h2><p>{backend === 'online' ? 'The health endpoint responded successfully. URL analysis is available.' : backend === 'offline' ? 'The dashboard cannot reach the configured health endpoint. URL analysis may fail until service is restored.' : 'Checking configured backend health endpoint.'}</p></div><span className={`status-chip ${backend === 'online' ? 'status-ok' : backend === 'offline' ? 'status-error' : 'status-muted'}`}>{backend}</span></article>
+      <article className="panel status-panel"><span className="status-icon neutral"><Database size={19} /></span><div><span className="eyebrow">THREAT INTELLIGENCE</span><h2>Synced extension cache</h2><p>Minimized threat metadata synchronized by the connected extension account.</p><button className="text-button" onClick={() => onNavigate('threats')}>View threat cache <ArrowRight size={15} /></button></div></article></div>
+    <div className="section-heading"><div><h2>Security activity</h2><p>Persisted account events from the last 30 days.</p></div></div>
+    {activityStatus === 'loading' && <div className="notice info" role="status"><Loader2 className="spin" size={17} /> Loading account activity…</div>}
+    {activityStatus === 'error' && <div className="notice error" role="alert"><AlertCircle size={17} />{activityError}</div>}
+    {activityStatus === 'ready' && <>
+      <div className="activity-stat-grid" aria-label="Security activity totals for the last 30 days">
+        <article className="panel activity-stat"><span className="eyebrow">ALL EVENTS</span><span className="activity-stat-value" data-testid="activity-total">{activityTotal}</span></article>
+        <article className="panel activity-stat"><span className="eyebrow">URL SCANS</span><span className="activity-stat-value">{scanCount}</span></article>
+        <article className="panel activity-stat"><span className="eyebrow">CONFIRMED THREATS</span><span className="activity-stat-value">{threatCount}</span></article>
+        <article className="panel activity-stat"><span className="eyebrow">WARNINGS</span><span className="activity-stat-value">{warningCount}</span></article>
+        <article className="panel activity-stat"><span className="eyebrow">ALLOWED URLS</span><span className="activity-stat-value">{allowedCount}</span></article>
+        <article className="panel activity-stat"><span className="eyebrow">BLOCKED URLS</span><span className="activity-stat-value">{blockCount}</span></article>
       </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {statCards.map((stat, index) => {
-          const Icon = stat.icon;
-          const colorClasses = {
-            blue: 'bg-blue-500 text-blue-50',
-            red: 'bg-red-500 text-red-50',
-            green: 'bg-green-500 text-green-50',
-            orange: 'bg-orange-500 text-orange-50'
-          };
-
-          return (
-            <div key={index} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow duration-200">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${colorClasses[stat.color as keyof typeof colorClasses]}`}>
-                  <Icon className="w-6 h-6" />
-                </div>
-                <span className={`text-sm font-medium px-2 py-1 rounded-full ${
-                  stat.change.startsWith('+') ? 'bg-green-100 text-green-700' :
-                  stat.change.startsWith('-') ? 'bg-red-100 text-red-700' :
-                  'bg-gray-100 text-gray-700'
-                }`}>
-                  {stat.change}
-                </span>
-              </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-1">{stat.value}</h3>
-              <p className="text-gray-500 text-sm">{stat.title}</p>
-            </div>
-          );
-        })}
+      <div className="panel recent-events"><div className="recent-events-heading"><div><h2>Recent events</h2><p>Most recent persisted scans and extension outcomes.</p></div></div>
+        {events.length === 0 ? <div className="empty-state compact"><span className="empty-icon"><Clock3 size={21} /></span><h2>No recorded security events</h2><p>Authenticated dashboard scans and confirmed extension outcomes will appear here.</p></div> : <ul className="security-event-list">{events.map(event => <li key={event.event_id} className="security-event-row"><span className={`event-kind event-${event.event_type}`}><ShieldCheck size={16} /></span><div className="security-event-main"><strong>{event.hostname}</strong><span>{event.event_type === 'scan' ? 'URL scan' : event.event_type === 'block' ? 'Site blocked' : 'Warning shown'} · {event.source}</span></div><span className={`risk-pill risk-${event.risk_level.toLowerCase()}`}>{event.risk_level}</span><time dateTime={event.timestamp}>{formatEventTime(event.timestamp)}</time></li>)}</ul>}
       </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Recent Threats */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-gray-900">Recent Threats Detected</h2>
-              <div className="flex items-center space-x-2">
-                <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
-                <span className="text-sm text-gray-500">Live monitoring</span>
-              </div>
-            </div>
-            
-            <div className="space-y-4">
-              {recentThreats.map((threat) => (
-                <ThreatCard 
-                  key={threat.id} 
-                  threat={{
-                    id: threat.id,
-                    url: threat.url,
-                    type: threat.threatType,
-                    riskScore: threat.riskScore,
-                    detected: formatTimeAgo(threat.timestamp),
-                    reasons: [`AI Model Detection: ${threat.threatType}`, `Risk Score: ${threat.riskScore}%`]
-                  }} 
-                />
-              ))}
-              {recentThreats.length === 0 && (
-                <div className="text-center py-8 text-gray-500">
-                  <Shield className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                  <p>No recent threats detected</p>
-                  <p className="text-sm">AI monitoring is {isMonitoring ? 'active' : 'inactive'}</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Risk Analysis */}
-        <div className="space-y-6">
-          <AIModelStatus />
-          
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Risk Distribution</h3>
-            <RiskChart />
-          </div>
-
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Detection Capabilities</h3>
-            <div className="space-y-3">
-              {[
-                { label: 'NLP Analysis', accuracy: 94 },
-                { label: 'Visual Similarity', accuracy: 89 },
-                { label: 'Domain Reputation', accuracy: 96 },
-                { label: 'Behavioral Patterns', accuracy: 91 }
-              ].map((capability, index) => (
-                <div key={index} className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">{capability.label}</span>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-gradient-to-r from-blue-500 to-purple-500 rounded-full transition-all duration-1000"
-                        style={{ width: `${capability.accuracy}%` }}
-                      ></div>
-                    </div>
-                    <span className="text-sm font-medium text-gray-900">{capability.accuracy}%</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-  
-  function formatTimeAgo(timestamp: Date): string {
-    const now = new Date();
-    const diffMs = now.getTime() - timestamp.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins} mins ago`;
-    
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours} hours ago`;
-    
-    const diffDays = Math.floor(diffHours / 24);
-    return `${diffDays} days ago`;
-  }
-};
-
-export default Dashboard;
+    </>}
+  </section>;
+}
