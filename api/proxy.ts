@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { proxyApiRequest, restoreApiRequestUrl } from './proxy.mjs';
+import { proxyApiRequest, restoreApiRequestUrl } from './proxy-handler.mjs';
 
 export const config = { api: { bodyParser: false } };
 const SUPPORTED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);

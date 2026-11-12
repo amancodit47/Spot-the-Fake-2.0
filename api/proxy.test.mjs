@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { proxyApiRequest, proxyConfiguration, restoreApiRequestUrl } from './proxy.mjs';
+import { proxyApiRequest, proxyConfiguration, restoreApiRequestUrl } from './proxy-handler.mjs';
 
 test('GET preserves query parameters and forwards browser cookies and origin', async () => {
   const request = new Request('https://vercel.invalid/api/v1/auth/me?view=full&page=2', {
