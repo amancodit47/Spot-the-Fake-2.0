@@ -31,6 +31,37 @@ src/                  React application, components, hooks, and services
 vercel.json           Vercel function and SPA routing configuration
 ```
 
+## Architecture
+
+The project has three clients and services: the React dashboard, the Chrome extension, and the FastAPI backend. In production, the dashboard calls the same-origin Vercel API proxy, which forwards supported requests to the backend. During local development, the dashboard can call FastAPI directly. The extension uses its configured backend origin directly.
+
+```mermaid
+flowchart LR
+    User[User] --> Web[React dashboard<br/>Vite]
+    Browser[Chrome browser] --> Ext[Manifest V3 extension<br/>content script + service worker]
+    Web -->|Production /api| Proxy[Vercel API proxy]
+    Web -->|Local VITE_API_BASE_URL| API[FastAPI]
+    Ext -->|Configured API origin| API
+    Proxy -->|/api/v1/* and /api/health| API
+    API --> Routes[Analysis, auth,<br/>security events, threat cache]
+    Routes --> Model[Bundled URL model<br/>and URL features]
+    Routes --> Signals[Domain intelligence,<br/>page and brand signals, risk engine]
+    Routes --> Mongo[(MongoDB<br/>accounts and activity data)]
+    Model --> Result[Risk result and reasons]
+    Signals --> Result
+    Result --> Web
+    Result --> Ext
+```
+
+### Request and analysis flow
+
+1. The dashboard sends a URL precheck to `POST /api/v1/precheck`. The extension's service worker sends the same precheck for a destination before deciding whether to allow, warn, or apply a browser rule.
+2. The backend sanitizes the URL, extracts URL features, runs the bundled phishing model, checks domain intelligence, and combines available evidence with the risk engine.
+3. The extension content script collects bounded page signals (such as form counts and suspicious wording) and sends them through its service worker to `POST /api/v1/analyze-page`. The backend combines these with URL, domain, and brand signals.
+4. Results return to the dashboard or extension. When an authenticated user is available, security events and threat-cache operations use MongoDB-backed API services; URL assessment remains available independently of account storage.
+
+The model is a local NumPy inference implementation loaded from `backend/ml/url_model/url_phishing_model.npz`; the request path does not call an external AI provider. The architecture does not imply a malware scanner or visual page classifier.
+
 ## Local development
 
 Requirements: Node.js 24.x and Python 3.10 or newer. MongoDB is needed for authenticated account and activity features.
