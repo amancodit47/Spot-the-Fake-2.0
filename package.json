@@ -3,10 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test extension/tests/*.test.mjs",
+    "test": "node --test extension/tests/*.test.mjs api/proxy.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

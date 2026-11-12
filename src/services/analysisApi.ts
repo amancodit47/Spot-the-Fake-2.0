@@ -1,5 +1,5 @@
 import { sanitizeUrlForAnalysis } from '../../extension/url-privacy.mjs';
-import { authApiBase, bootstrapCsrf } from './authApi';
+import { authApiBase, authApiUrl, bootstrapCsrf } from './authApi';
 
 export interface PrecheckResponse {
   allowed: boolean; risk_score: number; risk_level: 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN'; risk_points: number;
@@ -28,7 +28,7 @@ export async function analyzeUrl(raw: string): Promise<PrecheckResponse> {
   const controller = new AbortController(); const timer = window.setTimeout(() => controller.abort(), 10000);
   try {
     const csrfToken = await bootstrapCsrf();
-    const response = await fetch(`${baseUrl()}/api/v1/precheck`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ url: redactForAnalysis(url.toString()) }), signal: controller.signal });
+    const response = await fetch(authApiUrl('/v1/precheck'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ url: redactForAnalysis(url.toString()) }), signal: controller.signal });
     if (!response.ok) throw new Error(`Analysis service returned HTTP ${response.status}.`);
     const data: unknown = await response.json();
     if (!validPrecheck(data)) throw new Error('Analysis service returned an invalid response.');

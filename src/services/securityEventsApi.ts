@@ -1,4 +1,4 @@
-import { authApiBase, bootstrapCsrf } from './authApi';
+import { authApiUrl, bootstrapCsrf } from './authApi';
 
 export type SecurityEventType = 'scan' | 'warning' | 'block';
 export interface SecurityEvent {
@@ -53,7 +53,7 @@ async function requestJson<T>(path: string, method = 'GET'): Promise<T> {
   if (method !== 'GET') {
     headers['X-CSRF-Token'] = await bootstrapCsrf();
   }
-  const response = await fetch(`${authApiBase()}${path}`, {
+  const response = await fetch(authApiUrl(path), {
     method,
     credentials: 'include',
     headers,
@@ -78,7 +78,7 @@ export function getSecurityEvents(options: {
   const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (options.eventType) query.set('event_type', options.eventType);
   if (options.riskLevel) query.set('risk_level', options.riskLevel);
-  return requestJson(`/api/v1/security-events?${query}`);
+  return requestJson(`/v1/security-events?${query}`);
 }
 
 export function getRecentSecurityEvents(pageSize = 5): Promise<SecurityEventPage> {
@@ -87,7 +87,7 @@ export function getRecentSecurityEvents(pageSize = 5): Promise<SecurityEventPage
 
 export function getSecurityActivity(days = 30): Promise<SecurityActivity> {
   const bounded = Math.max(1, Math.min(Math.floor(days), 365));
-  return requestJson(`/api/v1/security-events/activity?days=${bounded}`);
+  return requestJson(`/v1/security-events/activity?days=${bounded}`);
 }
 
 export function getThreatCache(options: {
@@ -102,13 +102,13 @@ export function getThreatCache(options: {
   });
   if (options.status) query.set('status', options.status);
   if (options.category) query.set('category', options.category);
-  return requestJson(`/api/v1/threat-cache?${query}`);
+  return requestJson(`/v1/threat-cache?${query}`);
 }
 
 export async function removeThreatCacheEntry(cacheId: string): Promise<void> {
-  await requestJson(`/api/v1/threat-cache/${encodeURIComponent(cacheId)}`, 'DELETE');
+  await requestJson(`/v1/threat-cache/${encodeURIComponent(cacheId)}`, 'DELETE');
 }
 
 export async function clearThreatCache(): Promise<void> {
-  await requestJson('/api/v1/threat-cache', 'DELETE');
+  await requestJson('/v1/threat-cache', 'DELETE');
 }

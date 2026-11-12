@@ -230,7 +230,7 @@ The application includes real AI models that work immediately without external d
 
 ### Backend analysis
 - URL and page analysis are provided by the FastAPI backend.
-- The frontend needs only `VITE_API_BASE_URL`; do not add model-provider secrets to the browser bundle.
+- Production frontend API calls use the same-origin `/api` Vercel function. Local development may set `VITE_API_BASE_URL` to the FastAPI origin (default `http://localhost:8000`). Do not add model-provider secrets to the browser bundle.
 
 ## 📱 Browser Extension
 
@@ -349,7 +349,7 @@ Experience the AI-powered fraud detection system: https://ai-powered-fraud-det-c
 
 ## MVP deployment
 
-The production frontend is a Vite build and the API is a FastAPI service. Do not put credentials in frontend variables: Vite exposes every `VITE_*` value to browser code. The only frontend setting is `VITE_API_BASE_URL`.
+The production frontend is a Vite build and the API is a FastAPI service. Do not put credentials in frontend variables: Vite exposes every `VITE_*` value to browser code. Production API calls go through the Vercel function at `/api`; `VITE_API_BASE_URL` is only used by local Vite development.
 
 ### MongoDB Atlas
 
@@ -372,9 +372,13 @@ Registration is disabled by default. For initial account creation, temporarily c
 
 ### Frontend on Vercel
 
-Import the repository as a Vite project using the repository root, build command `npm run build`, and output directory `dist`. Set `VITE_API_BASE_URL` to the Render API HTTPS origin. Do not set `VITE_OPENAI_API_KEY`, `VITE_HUGGINGFACE_API_KEY`, or any other private credential in Vercel frontend variables; the current frontend source does not use those provider variables.
+Import the repository as a Vite project using the repository root, build command `npm run build`, and output directory `dist`. The root `vercel.json` routes `/api/*` to the fixed Render backend through `api/[...path].ts`, and serves the Vite SPA for frontend routes. The Vercel Node function uses Node.js 24.x and a 15-second maximum duration. Do not set `VITE_API_BASE_URL` in Vercel; the production build uses `/api` regardless of that variable. Do not set `VITE_OPENAI_API_KEY`, `VITE_HUGGINGFACE_API_KEY`, or any other private credential in Vercel frontend variables; the current frontend source does not use those provider variables.
 
-**Account-session domain constraint:** The backend uses `SameSite=Lax` cookies for dashboard sessions. A default `*.vercel.app` frontend calling a default `*.onrender.com` API is cross-site, so browser cookie sessions may not work. Before enabling account features publicly, use HTTPS custom domains that are same-site (for example, `app.example.com` and `api.example.com`) or provide a deliberate same-site proxy design. Set `CORS_ALLOWED_ORIGINS` to the exact final frontend origin. This repository does not implement that proxy.
+The browser sends authentication, analysis, Security Activity, threat-cache, and health requests to the Vercel origin. The Vercel function forwards only `/api/v1/*` and `/api/health` to the fixed Render origin, passes through the browser's `Origin`, cookies, and CSRF header, does not log request credentials, and returns each upstream `Set-Cookie` header separately. Authentication cookies remain host-only cookies on the Vercel frontend origin; `stf_access` and `stf_csrf` retain `Path=/`, and `stf_refresh` retains `Path=/api/v1/auth`. Render continues validating the exact browser origin and matching CSRF cookie/header.
+
+Set Render's `CORS_ALLOWED_ORIGINS` to `https://spot-the-fake-two.vercel.app` (plus any exact Chrome extension origin already required for extension API use; never use `*`). Keep the existing Render settings `APP_ENV=production`, `MONGODB_URI`, `MONGODB_DATABASE`, and `AUTH_SIGNING_KEY`; registration settings remain controlled by the operator. No new secrets or frontend environment values are needed. If the Vercel production domain changes, update the exact Render origin and redeploy the backend. Vite variables are embedded at build time, so deploy a new Vercel build after frontend code or Vercel build environment changes.
+
+**Deployment boundary:** this change is implemented locally but does not change the live Vercel or Render services. Deploy the repository to Vercel, confirm its function runtime plan permits the configured 15-second maximum duration, update Render's exact allowed origin if needed, then verify browser authentication and Security Activity manually using the production verification steps in the implementation report. A successful local build or test does not establish production session behavior.
 
 ### Chrome extension demonstration
 
