@@ -10,14 +10,14 @@ Spot the Fake is a web dashboard, FastAPI service, and Chrome extension for asse
 - Run the Manifest V3 Chrome extension to inspect page signals, warn about risky sites, and manage local protection rules.
 - Use account and session endpoints backed by MongoDB. Account registration is disabled by default and requires explicit backend configuration.
 
-The repository does not implement the performance figures, broad malware detection, traffic analytics, or multimodal model capabilities claimed by the previous README.
+The repository does not implement broad malware detection, traffic analytics, or multimodal model capabilities.
 
 ## Technology and layout
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS.
-- **Backend:** Python, FastAPI, Pydantic, and a bundled URL model; MongoDB supports account and security-activity storage.
+- **Backend:** Python, FastAPI, Pydantic, and a bundled NumPy URL model; MongoDB supports account and security-activity storage.
 - **Extension:** Chrome Manifest V3, JavaScript modules, and Chrome Declarative Net Request.
-- **API proxy:** Vercel Node.js function forwards supported API requests to the configured backend origin.
+- **API proxy:** Vercel Node.js function forwards supported API requests to the backend origin.
 
 ```text
 api/                 Vercel API proxy and tests
@@ -25,7 +25,7 @@ backend/app/          FastAPI routes and services
 backend/ml/           URL model inference and evaluation support
 backend/tests/        Backend tests
 extension/            Unpacked Chrome extension
-extension/tests/      Extension and proxy tests
+extension/tests/      Extension tests
 src/                  React application, components, hooks, and services
 .env.example          Example frontend and backend settings
 vercel.json           Vercel function and SPA routing configuration
@@ -75,7 +75,7 @@ npm run dev
 
 For the backend, create a local environment file from the example, set a private `AUTH_SIGNING_KEY` (at least 32 bytes), and configure MongoDB if using account or activity features. Do not commit `.env` or put backend credentials in `VITE_*` variables.
 
-```bash
+```powershell
 Copy-Item .env.example .env
 python -m venv backend/venv
 backend/venv/Scripts/python -m pip install -r backend/requirements.txt
@@ -112,7 +112,7 @@ The extension uses local protection and scanning without an account. Its options
 
 ## Tests and build
 
-Run the frontend/extension and Vercel proxy tests from the repository root:
+Run the frontend, extension, and Vercel proxy tests from the repository root:
 
 ```bash
 npm test
@@ -141,6 +141,18 @@ The checked-in `vercel.json` configures the Vite SPA fallback and `api/proxy.ts`
 
 No Render deployment manifest is present. To deploy manually, create a Render web service with root directory `backend`, build command `pip install -r requirements.txt`, start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and health check path `/health`. Configure the backend environment variables listed in `.env.example`, including a secure signing key, MongoDB connection, and exact allowed frontend origins. Use `/ready` to check model and authentication database readiness.
 
+## Responsible use
+
+Do not rely on a single scan as proof that a website is safe. Avoid submitting private or confidential URLs unless you understand how the application processes them. Use results as an additional signal alongside browser protections and established security practices.
+
 ## Planned enhancements
 
-No roadmap items are currently specified in the repository. Treat additional model types, external threat-feed integrations, and mobile applications as future work unless they are implemented and documented in a later release.
+No roadmap items are currently specified in the repository. Additional model types, external threat-feed integrations, richer visual analysis, and mobile applications are future work unless implemented in a later release.
+
+## Contributing
+
+Keep changes focused, document new configuration, and avoid committing `.env` files, credentials, datasets, generated caches, or private user data. Run the relevant test suites and describe the changes and verification when opening a contribution.
+
+## License
+
+No open-source license is specified in this repository. Do not assume that reuse, redistribution, or modification is permitted under an open-source license unless one is added.
