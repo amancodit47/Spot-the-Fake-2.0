@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proxyApiRequest, proxyConfiguration } from './proxy.mjs';
+import { readFile } from 'node:fs/promises';
+import { proxyApiRequest, proxyConfiguration, restoreApiRequestUrl } from './proxy.mjs';
 
 test('GET preserves query parameters and forwards browser cookies and origin', async () => {
   const request = new Request('https://vercel.invalid/api/v1/auth/me?view=full&page=2', {
@@ -83,11 +84,63 @@ test('unsupported methods, paths, and dynamic destinations are rejected', async 
 });
 
 test('the health alias maps only to the backend liveness route', async () => {
+  const restored = restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fhealth');
+  assert.equal(new URL(restored).pathname, '/api/health');
   let target;
-  const result = await proxyApiRequest(new Request('https://vercel.invalid/api/health'), async url => {
+  const result = await proxyApiRequest(new Request(restored), async url => {
     target = String(url);
     return new Response('{"status":"healthy"}', { status: 200 });
   });
   assert.equal(target, `${proxyConfiguration.upstreamOrigin}/health`);
   assert.equal(result.status, 200);
+  assert.equal(await new Response(result.body).text(), '{"status":"healthy"}');
+});
+
+test('the CSRF path reaches the exact upstream auth endpoint and keeps its query string', async () => {
+  const restored = restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fv1%2Fauth%2Fcsrf&probe=a%2Fb&page=2');
+  assert.equal(new URL(restored).pathname, '/api/v1/auth/csrf');
+  assert.equal(new URL(restored).search, '?probe=a%2Fb&page=2');
+  let target;
+  const result = await proxyApiRequest(new Request(restored), async url => {
+    target = String(url);
+    const headers = new Headers({ 'content-type': 'application/json' });
+    headers.append('set-cookie', 'stf_csrf=csrf-value; Path=/; Secure; SameSite=lax');
+    return new Response('{"csrf_token":"csrf-value"}', { status: 200, headers });
+  });
+  assert.equal(target, `${proxyConfiguration.upstreamOrigin}/api/v1/auth/csrf?probe=a%2Fb&page=2`);
+  assert.equal(result.status, 200);
+  assert.equal(result.setCookies.length, 1);
+  assert.equal(await new Response(result.body).json().then(body => body.csrf_token), 'csrf-value');
+});
+
+test('unknown API paths return JSON 404 and cannot reach the SPA fallback', async () => {
+  const restored = restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fv1%2Funknown');
+  const result = await proxyApiRequest(new Request(restored), async () => new Response('{"detail":"Not Found"}', {
+    status: 404, headers: { 'content-type': 'application/json' },
+  }));
+  assert.equal(result.status, 404);
+  assert.match(result.headers.get('content-type'), /application\/json/);
+  assert.equal(await new Response(result.body).text(), '{"detail":"Not Found"}');
+});
+
+test('Vercel routes API paths to the named function and excludes them from the SPA fallback', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.equal(config.functions['api/proxy.ts'].maxDuration, 15);
+  assert.deepEqual(config.rewrites[0], {
+    source: '/api/:path*',
+    destination: '/api/proxy?__stf_original_api_path=/:path*',
+  });
+  const spaSource = config.rewrites[1].source;
+  const spaPattern = new RegExp(`^${spaSource.slice(1)}$`);
+  assert.equal(config.rewrites[1].destination, '/index.html');
+  assert.equal(spaPattern.test('dashboard'), true);
+  assert.equal(spaPattern.test('api/health'), false);
+  assert.equal(spaPattern.test('api'), false);
+});
+
+test('route restoration preserves all non-routing query bytes and rejects ambiguous markers', () => {
+  const restored = restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fv1%2Fsecurity-events&tag=a%2Fb&tag=two&empty=');
+  assert.equal(new URL(restored).search, '?tag=a%2Fb&tag=two&empty=');
+  assert.equal(restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fhealth&__stf_original_api_path=%2Fevil'), null);
+  assert.equal(restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2F..%2Fadmin'), null);
 });

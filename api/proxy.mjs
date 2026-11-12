@@ -11,6 +11,35 @@ const HOP_BY_HOP_HEADERS = new Set([
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ]);
 
+/** Restore the browser-facing API path after Vercel routes it to /api/proxy. */
+export function restoreApiRequestUrl(functionUrl) {
+  const routed = new URL(functionUrl, 'https://vercel.invalid');
+  const marker = '__stf_original_api_path';
+  const markerValues = routed.searchParams.getAll(marker);
+  if (markerValues.length !== 1) return null;
+
+  const originalPath = markerValues[0];
+  if (!originalPath.startsWith('/') || originalPath.startsWith('//') || /[?#\\]/.test(originalPath) || originalPath.includes('..')) return null;
+
+  const rawQueryItems = routed.search.slice(1).split('&').filter(Boolean);
+  let markerRemoved = false;
+  const preservedQuery = [];
+  for (const item of rawQueryItems) {
+    const rawName = item.split('=', 1)[0];
+    let name;
+    try { name = decodeURIComponent(rawName.replace(/\+/g, ' ')); } catch { return null; }
+    if (name === marker) {
+      if (markerRemoved) return null;
+      markerRemoved = true;
+    } else {
+      preservedQuery.push(item);
+    }
+  }
+  if (!markerRemoved) return null;
+
+  return `https://vercel.invalid/api${originalPath}${preservedQuery.length ? `?${preservedQuery.join('&')}` : ''}`;
+}
+
 /** Forward one Vercel /api request to the fixed FastAPI deployment. */
 export async function proxyApiRequest(request, fetchImpl = fetch) {
   const method = request.method.toUpperCase();
