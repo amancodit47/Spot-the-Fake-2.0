@@ -7,9 +7,26 @@ import Scanner from './components/Scanner';
 import ThreatDatabase from './components/ThreatDatabase';
 import Analytics from './components/Analytics';
 import BrowserExtension from './components/BrowserExtension';
+import MultimodalAnalysis from './components/MultimodalAnalysis';
+import AIAnalyst from './components/AIAnalyst';
+import AgentMonitoring from './components/AgentMonitoring';
+import FinancialFraud from './components/FinancialFraud';
+import IncidentManagement from './components/IncidentManagement';
+import ThreatIntelligence from './components/ThreatIntelligence';
 import { currentAccount, loginAccount, logoutAccount, refreshAccountSession, registerAccount, type AuthUser } from './services/authApi';
 
-export type Page = 'dashboard' | 'scanner' | 'threats' | 'analytics' | 'extension';
+export type Page =
+  | 'dashboard'
+  | 'scanner'
+  | 'multimodal'
+  | 'analyst'
+  | 'agents'
+  | 'fraud'
+  | 'incidents'
+  | 'intel'
+  | 'threats'
+  | 'analytics'
+  | 'extension';
 
 export default function App() {
   const [page, setPage] = useState<Page>('dashboard');
@@ -46,6 +63,18 @@ export default function App() {
 
   if (authLoading) return <main className="auth-loading" role="status"><Loader2 className="spin" size={20} /> Checking account session…</main>;
   if (!user) return <AuthScreen initialError={authError} onLogin={signIn} onRegister={register} />;
-  const views = { dashboard: <Dashboard onNavigate={setPage} />, scanner: <Scanner />, threats: <ThreatDatabase />, analytics: <Analytics />, extension: <BrowserExtension /> };
+  const views: Record<Page, JSX.Element> = {
+    dashboard: <Dashboard onNavigate={setPage} />,
+    scanner: <Scanner />,
+    multimodal: <MultimodalAnalysis onNavigateToAgents={() => setPage('agents')} />,
+    analyst: <AIAnalyst />,
+    agents: <AgentMonitoring />,
+    fraud: <FinancialFraud />,
+    incidents: <IncidentManagement />,
+    intel: <ThreatIntelligence onOpenCache={() => setPage('threats')} />,
+    threats: <ThreatDatabase />,
+    analytics: <Analytics />,
+    extension: <BrowserExtension />,
+  };
   return <div className="app-shell"><Header currentPage={page} setCurrentPage={setPage} userEmail={user.email} onLogout={signOut} /><main id="main-content" className="main-content">{authError && <p className="notice error" role="status">{authError}</p>}{views[page]}</main></div>;
 }

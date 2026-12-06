@@ -49,7 +49,7 @@ export async function proxyApiRequest(request, fetchImpl = fetch) {
 
   const incoming = new URL(request.url);
   // Only API routes this frontend uses are reachable through the proxy.
-  if (!/^\/api\/(?:v1(?:\/|$)|health$)/.test(incoming.pathname) || incoming.pathname.includes('..')) {
+  if (!/^\/api\/(?:v[12](?:\/|$)|health$)/.test(incoming.pathname) || incoming.pathname.includes('..')) {
     return { status: 404, headers: new Headers({ 'content-type': 'application/json' }), setCookies: [], body: JSON.stringify({ detail: 'Not found.' }) };
   }
 

@@ -144,3 +144,17 @@ test('route restoration preserves all non-routing query bytes and rejects ambigu
   assert.equal(restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fhealth&__stf_original_api_path=%2Fevil'), null);
   assert.equal(restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2F..%2Fadmin'), null);
 });
+
+test('v2 GAAI-MMIS routes are forwarded through the Vercel proxy', async () => {
+  const restored = restoreApiRequestUrl('/api/proxy?__stf_original_api_path=%2Fv2%2Fanalyze%2Fmultimodal');
+  let calledUrl;
+  const result = await proxyApiRequest(
+    new Request(restored, { method: 'POST', body: JSON.stringify({ url: 'https://example.com' }) }),
+    async url => {
+      calledUrl = String(url);
+      return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  );
+  assert.equal(calledUrl, `${proxyConfiguration.upstreamOrigin}/api/v2/analyze/multimodal`);
+  assert.equal(result.status, 200);
+});

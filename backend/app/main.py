@@ -20,12 +20,18 @@ from app.api.page_analysis import router as page_analysis_router
 from app.api.auth import router as auth_router
 from app.api.security_events import router as security_events_router
 from app.api.threat_cache import router as threat_cache_router
+from app.api.v2.multimodal import router as v2_multimodal_router
+from app.api.v2.agents import router as v2_agents_router
+from app.api.v2.intelligence import router as v2_intelligence_router
+from app.api.v2.fraud import router as v2_fraud_router
+from app.api.v2.incidents import router as v2_incidents_router
+from app.api.v2.assistant import router as v2_assistant_router
 from app.services.authentication import allowed_origins, authentication_ready, configure_auth_store
 from ml.inference.url_model import MODEL_PATH, url_phishing_model
 
 app = FastAPI(
-    title="Spot the Fake API",
-    description="Multimodal AI-powered fraud detection system",
+    title="Spot the Fake 2.0 API",
+    description="GAAI-MMIS Powered Enterprise & Financial Cybersecurity Intelligence Platform",
     version="2.0.0",
 )
 
@@ -90,7 +96,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(allowed_origins()),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Accept", "Authorization", "Content-Type", "X-CSRF-Token"],
 )
 
@@ -101,6 +107,12 @@ app.include_router(page_analysis_router)
 app.include_router(auth_router)
 app.include_router(security_events_router)
 app.include_router(threat_cache_router)
+app.include_router(v2_multimodal_router)
+app.include_router(v2_agents_router)
+app.include_router(v2_intelligence_router)
+app.include_router(v2_fraud_router)
+app.include_router(v2_incidents_router)
+app.include_router(v2_assistant_router)
 
 
 @app.exception_handler(RequestValidationError)
