@@ -29,17 +29,7 @@ export default function ThreatDatabase() {
     setError('');
     getThreatCache({ page, pageSize: 20, status: statusFilter, category: categoryFilter })
       .then(result => { setEntries(result.items); setTotal(result.total); setState('ready'); })
-      .catch(cause => {
-        const msg = cause instanceof Error ? cause.message : 'Threat cache is unavailable.';
-        if (msg.includes('Sign in') || msg.includes('temporarily unavailable')) {
-          setEntries([]);
-          setTotal(0);
-          setState('ready');
-          return;
-        }
-        setError(msg);
-        setState('error');
-      });
+      .catch(cause => { setError(cause instanceof Error ? cause.message : 'Threat cache is unavailable.'); setState('error'); });
   }, [categoryFilter, page, statusFilter]);
 
   useEffect(() => { refresh(); }, [refresh]);

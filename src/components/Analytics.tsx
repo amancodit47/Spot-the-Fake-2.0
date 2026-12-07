@@ -42,27 +42,7 @@ export default function Analytics() {
         setState('ready');
       })
       .catch(cause => {
-        const msg = cause instanceof Error ? cause.message : 'Security activity is unavailable.';
-        if (msg.includes('Sign in') || msg.includes('temporarily unavailable')) {
-          setActivity({
-            period_start: '',
-            period_end: '',
-            total_events: 0,
-            total_scans: 0,
-            confirmed_threats: 0,
-            warnings: 0,
-            allowed_urls: 0,
-            blocked_urls: 0,
-            by_type: { scan: 0, warning: 0, block: 0 },
-            by_risk: { LOW: 0, MEDIUM: 0, HIGH: 0, UNKNOWN: 0 },
-            daily: [],
-          });
-          setEvents([]);
-          setEventTotal(0);
-          setState('ready');
-          return;
-        }
-        setError(msg);
+        setError(cause instanceof Error ? cause.message : 'Security activity is unavailable.');
         setState('error');
       });
   }, [eventType, page, riskLevel]);
