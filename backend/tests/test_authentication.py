@@ -272,6 +272,34 @@ class AuthenticationRouteTests(unittest.TestCase):
         response = self.client.post("/api/v1/auth/register", json={"email": "bad@example.test", "password": "short", "registration_key": "test-registration-key-that-is-long-enough"}, headers=self.headers())
         self.assertEqual(response.status_code, 422)
 
+    def test_open_dev_registration_then_logout_then_login(self):
+        with patch.dict(os.environ, {"APP_ENV": "development"}):
+            os.environ.pop("AUTH_REGISTRATION_ENABLED", None)
+            os.environ.pop("AUTH_REGISTRATION_KEY", None)
+            os.environ.pop("AUTH_SINGLE_ACCOUNT", None)
+
+            cfg = self.client.get("/api/v1/auth/config")
+            self.assertEqual(cfg.status_code, 200)
+            self.assertTrue(cfg.json()["registration_enabled"])
+            self.assertFalse(cfg.json()["registration_key_required"])
+
+            reg1 = self.client.post("/api/v1/auth/register", json={"email": "alice@example.test", "password": "password123"}, headers=self.headers())
+            self.assertEqual(reg1.status_code, 201, reg1.text)
+            csrf = reg1.json()["csrf_token"]
+
+            out = self.client.post("/api/v1/auth/logout", headers=self.headers(csrf))
+            self.assertEqual(out.status_code, 200)
+
+            reg2 = self.client.post("/api/v1/auth/register", json={"email": "bob@example.test", "password": "password456"}, headers=self.headers())
+            self.assertEqual(reg2.status_code, 201, reg2.text)
+
+            dup = self.client.post("/api/v1/auth/register", json={"email": "alice@example.test", "password": "password123"}, headers=self.headers())
+            self.assertEqual(dup.status_code, 409)
+
+            login_ok = self.client.post("/api/v1/auth/login", json={"email": "alice@example.test", "password": "password123"}, headers=self.headers())
+            self.assertEqual(login_ok.status_code, 200, login_ok.text)
+            self.assertEqual(self.client.get("/api/v1/auth/me").json()["user"]["email"], "alice@example.test")
+
 
 if __name__ == "__main__":
     unittest.main()

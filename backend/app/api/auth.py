@@ -37,7 +37,7 @@ EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=12, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
 
     @field_validator("email")
     @classmethod
@@ -62,7 +62,7 @@ class ExtensionRefresh(BaseModel):
 
 
 class RegistrationRequest(Credentials):
-    registration_key: str = Field(min_length=32, max_length=256)
+    registration_key: str | None = Field(default=None, max_length=256)
 
 
 def _unavailable() -> HTTPException:
@@ -70,14 +70,25 @@ def _unavailable() -> HTTPException:
 
 
 def _registration_configuration() -> tuple[bool, str | None]:
-    enabled = os.getenv("AUTH_REGISTRATION_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
-    if not enabled:
+    explicit = os.getenv("AUTH_REGISTRATION_ENABLED")
+    if explicit is not None:
+        enabled = explicit.strip().lower() in {"1", "true", "yes", "on"}
+        if not enabled:
+            return False, None
+        key = os.getenv("AUTH_REGISTRATION_KEY", "")
+        if len(key.encode("utf-8")) < 32:
+            raise HTTPException(status_code=503, detail="Registration is unavailable because its key is not securely configured.")
+        return True, key
+
+    if os.getenv("APP_ENV", "development").lower() == "production":
         return False, None
 
     key = os.getenv("AUTH_REGISTRATION_KEY", "")
-    if len(key.encode("utf-8")) < 32:
-        raise HTTPException(status_code=503, detail="Registration is unavailable because its key is not securely configured.")
-    return True, key
+    if key:
+        if len(key.encode("utf-8")) < 32:
+            raise HTTPException(status_code=503, detail="Registration is unavailable because its key is not securely configured.")
+        return True, key
+    return True, None
 
 
 def _create_account_session(user: dict, response: Response) -> dict:
@@ -104,6 +115,19 @@ def _authenticate(credentials: Credentials, request: Request, purpose: str) -> d
     return user
 
 
+@router.get("/config")
+def auth_config():
+    try:
+        enabled, expected_key = _registration_configuration()
+    except HTTPException:
+        enabled, expected_key = False, None
+    return {
+        "registration_enabled": enabled,
+        "registration_key_required": expected_key is not None,
+        "min_password_length": 8,
+    }
+
+
 @router.get("/csrf")
 def csrf_bootstrap(response: Response):
     token = secrets.token_urlsafe(32)
@@ -121,12 +145,16 @@ def register(credentials: RegistrationRequest, request: Request, response: Respo
             raise HTTPException(status_code=403, detail="Registration is unavailable.")
         validate_request_origin(request)
         enforce_rate_limit(request, credentials.email, "register")
-        if expected_key is None or not hmac.compare_digest(credentials.registration_key.encode("utf-8"), expected_key.encode("utf-8")):
-            raise HTTPException(status_code=403, detail="Registration is unavailable or the registration code is invalid.")
+        if expected_key is not None:
+            provided = (credentials.registration_key or "").encode("utf-8")
+            if not hmac.compare_digest(provided, expected_key.encode("utf-8")):
+                raise HTTPException(status_code=403, detail="Registration is unavailable or the registration code is invalid.")
+        default_single = "true" if os.getenv("APP_ENV", "development").lower() == "production" else "false"
+        single_account = os.getenv("AUTH_SINGLE_ACCOUNT", default_single).strip().lower() in {"1", "true", "yes", "on"}
         user = get_auth_store().create_user(
             credentials.email,
             hash_password(credentials.password),
-            os.getenv("AUTH_SINGLE_ACCOUNT", "true").lower() in {"1", "true", "yes", "on"},
+            single_account,
         )
         return _create_account_session(user, response)
     except ValueError as exc:

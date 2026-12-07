@@ -41,7 +41,12 @@ export default function App() {
   }, [userId]);
 
   const signIn = useCallback(async (email: string, password: string) => { const account = await loginAccount(email, password); setUser(account); setAuthError(''); setPage('dashboard'); }, []);
-  const register = useCallback(async (email: string, password: string, registrationKey: string) => { const account = await registerAccount(email, password, registrationKey); setUser(account); setAuthError(''); setPage('dashboard'); }, []);
+  const register = useCallback(async (email: string, password: string, registrationKey: string) => {
+    await registerAccount(email, password, registrationKey);
+    try { await logoutAccount(); } catch { /* clear initial registration cookie so user explicitly logs in */ }
+    setUser(null);
+    setAuthError('');
+  }, []);
   const signOut = useCallback(async () => { await logoutAccount(); setUser(null); setPage('dashboard'); setAuthError(''); }, []);
 
   if (authLoading) return <main className="auth-loading" role="status"><Loader2 className="spin" size={20} /> Checking account session…</main>;

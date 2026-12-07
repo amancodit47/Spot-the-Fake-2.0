@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import secrets
 import threading
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 
@@ -38,7 +40,10 @@ def auth_cookie_secure() -> bool:
 
 
 def allowed_origins() -> set[str]:
-    raw = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    raw = os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+    )
     origins = {entry.strip().rstrip("/") for entry in raw.split(",") if entry.strip()}
     if "*" in origins:
         raise AuthStoreUnavailable("Wildcard origins are not supported for credentialed authentication.")
@@ -108,11 +113,32 @@ def verify_unknown_account_password(password: str) -> None:
         pass
 
 
+_DEV_SIGNING_KEY_PATH = Path(__file__).resolve().parents[2] / ".local_dev_signing_key"
+_DEV_FALLBACK_KEY: str | None = None
+
+
 def _signing_key() -> str:
+    global _DEV_FALLBACK_KEY
     key = os.getenv("AUTH_SIGNING_KEY", "")
-    if len(key.encode("utf-8")) < 32:
+    if len(key.encode("utf-8")) >= 32:
+        return key
+    if os.getenv("APP_ENV", "development").lower() == "production":
         raise AuthStoreUnavailable("Authentication signing key is not configured.")
-    return key
+    if _DEV_FALLBACK_KEY:
+        return _DEV_FALLBACK_KEY
+    try:
+        if _DEV_SIGNING_KEY_PATH.is_file():
+            saved = _DEV_SIGNING_KEY_PATH.read_text(encoding="utf-8").strip()
+            if len(saved.encode("utf-8")) >= 32:
+                _DEV_FALLBACK_KEY = saved
+                return saved
+        generated = secrets.token_urlsafe(48)
+        _DEV_SIGNING_KEY_PATH.write_text(generated, encoding="utf-8")
+        _DEV_FALLBACK_KEY = generated
+        return generated
+    except OSError:
+        _DEV_FALLBACK_KEY = secrets.token_urlsafe(48)
+        return _DEV_FALLBACK_KEY
 
 
 def _issuer() -> str:
@@ -309,23 +335,187 @@ class MongoAuthStore:
             raise AuthStoreUnavailable("Authentication storage is unavailable.") from exc
 
 
+class LocalDevAuthStore:
+    """Development-only persistent JSON auth store used when MongoDB is unconfigured/unreachable."""
+
+    def __init__(self, path: Path | None = None):
+        self.db = None
+        self._lock = threading.Lock()
+        self._path = path or (Path(__file__).resolve().parents[2] / ".local_auth_store.json")
+        self.users: dict[str, dict] = {}
+        self.sessions: dict[str, dict] = {}
+        self.rate_limits: dict[str, dict] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if not self._path.is_file():
+            return
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            for uid, user in data.get("users", {}).items():
+                u = dict(user)
+                u["created_at"] = datetime.fromisoformat(u["created_at"])
+                self.users[uid] = u
+            for sid, sess in data.get("sessions", {}).items():
+                s = dict(sess)
+                s["expires_at"] = datetime.fromisoformat(s["expires_at"])
+                s["absolute_expires_at"] = datetime.fromisoformat(s["absolute_expires_at"])
+                self.sessions[sid] = s
+        except Exception:
+            pass
+
+    def _save(self) -> None:
+        try:
+            payload = {
+                "users": {
+                    uid: {**u, "created_at": u["created_at"].isoformat()}
+                    for uid, u in self.users.items()
+                },
+                "sessions": {
+                    sid: {
+                        **s,
+                        "expires_at": s["expires_at"].isoformat(),
+                        "absolute_expires_at": s["absolute_expires_at"].isoformat(),
+                    }
+                    for sid, s in self.sessions.items()
+                },
+            }
+            self._path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+    def ping(self) -> bool:
+        return True
+
+    def create_user(self, email: str, password_hash: str, single_account: bool) -> dict:
+        with self._lock:
+            if any(u["email"] == email for u in self.users.values()):
+                raise ValueError("account_exists")
+            if single_account and self.users:
+                raise ValueError("account_exists")
+            user = {
+                "_id": str(uuid.uuid4()),
+                "email": email,
+                "password_hash": password_hash,
+                "created_at": datetime.now(timezone.utc),
+                "disabled": False,
+            }
+            self.users[user["_id"]] = user
+            self._save()
+            return dict(user)
+
+    def find_user_by_email(self, email: str) -> dict | None:
+        with self._lock:
+            found = next((u for u in self.users.values() if u["email"] == email), None)
+            return dict(found) if found else None
+
+    def find_user_by_id(self, user_id: str) -> dict | None:
+        with self._lock:
+            found = self.users.get(user_id)
+            return dict(found) if found else None
+
+    def create_session(self, user_id: str, refresh_hash: str, absolute_expiry: datetime) -> str:
+        with self._lock:
+            session_id = str(uuid.uuid4())
+            now = datetime.now(timezone.utc)
+            self.sessions[session_id] = {
+                "_id": session_id,
+                "user_id": user_id,
+                "active_refresh_hash": refresh_hash,
+                "consumed_refresh_hashes": [],
+                "expires_at": min(now + timedelta(seconds=refresh_ttl_seconds()), absolute_expiry),
+                "absolute_expires_at": absolute_expiry,
+                "revoked": False,
+            }
+            self._save()
+            return session_id
+
+    def session_is_active(self, session_id: str, user_id: str) -> bool:
+        with self._lock:
+            session = self.sessions.get(session_id)
+            now = datetime.now(timezone.utc)
+            return bool(
+                session
+                and session["user_id"] == user_id
+                and not session["revoked"]
+                and session["expires_at"] > now
+                and session["absolute_expires_at"] > now
+            )
+
+    def rotate_refresh(self, old_hash: str, new_hash: str) -> dict | None:
+        with self._lock:
+            now = datetime.now(timezone.utc)
+            for session in self.sessions.values():
+                if (
+                    session["active_refresh_hash"] == old_hash
+                    and not session["revoked"]
+                    and session["expires_at"] > now
+                    and session["absolute_expires_at"] > now
+                ):
+                    session["consumed_refresh_hashes"].append(old_hash)
+                    session["active_refresh_hash"] = new_hash
+                    session["expires_at"] = min(now + timedelta(seconds=refresh_ttl_seconds()), session["absolute_expires_at"])
+                    self._save()
+                    return dict(session)
+            for session in self.sessions.values():
+                if old_hash in session["consumed_refresh_hashes"]:
+                    session["revoked"] = True
+                    self._save()
+                    break
+            return None
+
+    def find_session_by_refresh_hash(self, token_hash: str) -> dict | None:
+        with self._lock:
+            now = datetime.now(timezone.utc)
+            found = next(
+                (s for s in self.sessions.values() if s["active_refresh_hash"] == token_hash and not s["revoked"] and s["expires_at"] > now),
+                None,
+            )
+            return dict(found) if found else None
+
+    def revoke_session(self, session_id: str, user_id: str) -> None:
+        with self._lock:
+            session = self.sessions.get(session_id)
+            if session and session["user_id"] == user_id:
+                session["revoked"] = True
+                self._save()
+
+    def revoke_by_refresh_hash(self, token_hash: str) -> None:
+        with self._lock:
+            for session in self.sessions.values():
+                if session["active_refresh_hash"] == token_hash or token_hash in session["consumed_refresh_hashes"]:
+                    session["revoked"] = True
+            self._save()
+
+    def consume_rate_limit(self, key_hash: str, max_attempts: int, window_seconds: int) -> bool:
+        with self._lock:
+            bucket = int(datetime.now(timezone.utc).timestamp()) // window_seconds
+            identifier = f"{key_hash}:{bucket}"
+            count = self.rate_limits.get(identifier, {}).get("count", 0) + 1
+            self.rate_limits[identifier] = {"count": count}
+            return count <= max_attempts
+
+
 def configure_auth_store() -> bool:
     global _store
     uri = os.getenv("MONGODB_URI", "").strip()
     database = os.getenv("MONGODB_DATABASE", "spot_the_fake").strip()
-    if not uri:
+    is_dev = os.getenv("APP_ENV", "development").lower() != "production"
+    with _store_lock:
+        if uri:
+            try:
+                store = MongoAuthStore(uri, database)
+                store.ensure_indexes()
+                store.ping()
+                _store = store
+                return True
+            except Exception:
+                _store = None
+        if is_dev:
+            _store = LocalDevAuthStore()
+            return True
         _store = None
         return False
-    with _store_lock:
-        try:
-            store = MongoAuthStore(uri, database)
-            store.ensure_indexes()
-            store.ping()
-            _store = store
-            return True
-        except Exception:
-            _store = None
-            return False
 
 
 def get_auth_store():

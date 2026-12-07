@@ -264,15 +264,107 @@ class MongoSecurityEventRepository:
             raise SecurityEventStoreUnavailable("Security event storage is unavailable.") from exc
 
 
-_repository: MongoSecurityEventRepository | None = None
+class LocalSecurityEventRepository:
+    """In-memory dev repository used only when LocalDevAuthStore is active without MongoDB."""
+
+    def __init__(self):
+        self._events: list[dict] = []
+        self._references: dict[str, dict] = {}
+
+    def create_scan(self, account_id: str, source: str, url: str, result: dict) -> str:
+        now = _now()
+        snapshot = _scan_snapshot(url, result, account_id, source, now)
+        token = secrets.token_urlsafe(32)
+        ref_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        event = _event_document(snapshot, "scan", f"scan:{ref_hash}", now)
+        self._events.insert(0, event)
+        self._references[ref_hash] = {**snapshot}
+        return token
+
+    def record_outcome(self, account_id: str, reference: str, event_type: str, source: str) -> bool:
+        ref_hash = hashlib.sha256(reference.encode("ascii")).hexdigest()
+        snap = self._references.get(ref_hash)
+        if not snap or snap.get("account_id") != account_id or snap["expires_at"] <= _now():
+            raise InvalidScanReference("The scan reference is invalid or expired.")
+        if snap.get("source") != "extension" or source != "extension":
+            raise InvalidScanReference("Extension outcomes require an extension scan reference.")
+        if snap.get("allowed") is not False or snap.get("risk_level") != "HIGH" or snap.get("risk_points", 0) < 6 or snap.get("phishing_probability", 0) < 0.95:
+            raise OutcomeNotEligible("The server assessment does not qualify for a warning or block event.")
+        idemp = f"{event_type}:{ref_hash}"
+        if any(e.get("idempotency_key") == idemp and e.get("account_id") == account_id for e in self._events):
+            return False
+        event = _event_document(snap, event_type, idemp, _now())
+        self._events.insert(0, event)
+        return True
+
+    def list_events(self, account_id: str, page: int, page_size: int, start: datetime | None = None, end: datetime | None = None, risk_level: str | None = None, event_type: str | None = None) -> dict:
+        now = _now()
+        filtered = [
+            {k: v for k, v in e.items() if k not in {"account_id", "idempotency_key", "expires_at"}}
+            for e in self._events
+            if e["account_id"] == account_id
+            and e["expires_at"] > now
+            and (not risk_level or e["risk_level"] == risk_level)
+            and (not event_type or e["event_type"] == event_type)
+            and (not start or e["timestamp"] >= start)
+            and (not end or e["timestamp"] <= end)
+        ]
+        offset = (page - 1) * page_size
+        return {"items": filtered[offset:offset + page_size], "total": len(filtered)}
+
+    def activity(self, account_id: str, start: datetime, end: datetime) -> dict:
+        now = _now()
+        rows = [
+            e for e in self._events
+            if e["account_id"] == account_id and e["expires_at"] > now and start <= e["timestamp"] <= end
+        ]
+        by_type = {name: 0 for name in ("scan", "warning", "block")}
+        by_risk = {name: 0 for name in ("LOW", "MEDIUM", "HIGH", "UNKNOWN")}
+        daily: dict[str, int] = {}
+        total_scans = confirmed = allowed = 0
+        for row in rows:
+            by_type[row["event_type"]] = by_type.get(row["event_type"], 0) + 1
+            by_risk[row["risk_level"]] = by_risk.get(row["risk_level"], 0) + 1
+            day = row["timestamp"].strftime("%Y-%m-%d")
+            daily[day] = daily.get(day, 0) + 1
+            if row["event_type"] == "scan":
+                total_scans += 1
+                if row["allowed"]:
+                    allowed += 1
+                elif row["risk_level"] == "HIGH" and row["phishing_probability"] >= 0.95:
+                    confirmed += 1
+        return {
+            "total_events": len(rows),
+            "total_scans": total_scans,
+            "confirmed_threats": confirmed,
+            "warnings": by_type["warning"],
+            "allowed_urls": allowed,
+            "blocked_urls": by_type["block"],
+            "by_type": by_type,
+            "by_risk": by_risk,
+            "daily": [{"date": d, "count": daily[d]} for d in sorted(daily)],
+        }
+
+    def clear_user(self, account_id: str) -> dict:
+        before = len(self._events)
+        self._events = [e for e in self._events if e["account_id"] != account_id]
+        refs_before = len(self._references)
+        self._references = {k: v for k, v in self._references.items() if v.get("account_id") != account_id}
+        return {"deleted_events": before - len(self._events), "deleted_scan_references": refs_before - len(self._references)}
 
 
-def get_security_event_repository() -> MongoSecurityEventRepository:
+_repository: MongoSecurityEventRepository | LocalSecurityEventRepository | None = None
+
+
+def get_security_event_repository() -> MongoSecurityEventRepository | LocalSecurityEventRepository:
     global _repository
     if _repository is not None:
         return _repository
     try:
         store = get_auth_store()
+        if getattr(store, "db", None) is None and os.getenv("APP_ENV", "development").lower() != "production":
+            _repository = LocalSecurityEventRepository()
+            return _repository
         repository = MongoSecurityEventRepository(store.db)
         repository.ensure_indexes()
         _repository = repository

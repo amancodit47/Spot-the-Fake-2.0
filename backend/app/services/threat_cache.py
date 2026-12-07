@@ -186,17 +186,37 @@ class ThreatCacheRepository:
             raise SecurityEventStoreUnavailable("Threat cache storage is unavailable.") from exc
 
 
-_repository: ThreatCacheRepository | None = None
+class LocalThreatCacheRepository:
+    """In-memory dev threat cache repository used when LocalDevAuthStore is active."""
+
+    def sync_entries(self, account_id: str, entries: list[dict]) -> dict:
+        return {"accepted": 0, "rejected": len(entries), "removed_cache_ids": []}
+
+    def list_entries(self, account_id: str, page: int, page_size: int, status: str | None = None, category: str | None = None) -> dict:
+        return {"items": [], "total": 0}
+
+    def delete_entry(self, account_id: str, cache_id: str) -> bool:
+        return False
+
+    def clear_entries(self, account_id: str) -> int:
+        return 0
 
 
-def get_threat_cache_repository() -> ThreatCacheRepository:
+_repository: ThreatCacheRepository | LocalThreatCacheRepository | None = None
+
+
+def get_threat_cache_repository() -> ThreatCacheRepository | LocalThreatCacheRepository:
     global _repository
     if _repository is not None:
         return _repository
     try:
+        import os
         from app.services.authentication import get_auth_store
 
         store = get_auth_store()
+        if getattr(store, "db", None) is None and os.getenv("APP_ENV", "development").lower() != "production":
+            _repository = LocalThreatCacheRepository()
+            return _repository
         repository = ThreatCacheRepository(store.db)
         repository.ensure_indexes()
         _repository = repository
