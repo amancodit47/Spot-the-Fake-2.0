@@ -27,8 +27,11 @@ export async function analyzeUrl(raw: string): Promise<PrecheckResponse> {
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) throw new Error('Enter a valid HTTP or HTTPS URL without embedded credentials.');
   const controller = new AbortController(); const timer = window.setTimeout(() => controller.abort(), 10000);
   try {
-    const csrfToken = await bootstrapCsrf();
-    const response = await fetch(authApiUrl('/v1/precheck'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ url: redactForAnalysis(url.toString()) }), signal: controller.signal });
+    let csrfToken = '';
+    try { csrfToken = await bootstrapCsrf(); } catch { /* direct mode */ }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    const response = await fetch(authApiUrl('/v1/precheck'), { method: 'POST', credentials: 'include', headers, body: JSON.stringify({ url: redactForAnalysis(url.toString()) }), signal: controller.signal });
     if (!response.ok) throw new Error(`Analysis service returned HTTP ${response.status}.`);
     const data: unknown = await response.json();
     if (!validPrecheck(data)) throw new Error('Analysis service returned an invalid response.');

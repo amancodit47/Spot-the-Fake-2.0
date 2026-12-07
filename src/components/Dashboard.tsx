@@ -32,7 +32,17 @@ export default function Dashboard({ onNavigate }: { onNavigate: (page: Page) => 
     setActivityError('');
     Promise.all([getRecentSecurityEvents(5), getSecurityActivity(30)])
       .then(([recent, stats]) => { setEvents(recent.items); setActivity(stats); setActivityStatus('ready'); })
-      .catch(error => { setActivityError(error instanceof Error ? error.message : 'Activity data is unavailable.'); setActivityStatus('error'); });
+      .catch(error => {
+        const msg = error instanceof Error ? error.message : 'Activity data is unavailable.';
+        if (msg.includes('Sign in') || msg.includes('temporarily unavailable')) {
+          setEvents([]);
+          setActivity(null);
+          setActivityStatus('ready');
+          return;
+        }
+        setActivityError(msg);
+        setActivityStatus('error');
+      });
 
     Promise.all([getPredictiveAnalytics(), getFraudAnalytics()])
       .then(([pred, fraud]) => { setPredictive(pred); setFraudCount(fraud.total_fraud_events); })
